@@ -508,17 +508,27 @@ const server = Bun.serve<SocketData>({
             action !== 'play' &&
             action !== 'pause' &&
             action !== 'toggle' &&
-            action !== 'skip'
+            action !== 'skip' &&
+            action !== 'volume'
           ) {
             sendError(
               ws,
               'BAD_PAYLOAD',
-              'spotify_control requires action "play", "pause", "toggle", or "skip".'
+              'spotify_control requires action "play", "pause", "toggle", "skip", or "volume".'
+            );
+            return;
+          }
+          const volume = payload.volume;
+          if (action === 'volume' && (typeof volume !== 'number' || !Number.isFinite(volume))) {
+            sendError(
+              ws,
+              'BAD_PAYLOAD',
+              'spotify_control "volume" requires a numeric "volume" (0-100).'
             );
             return;
           }
           withActorCode(ws, payload, 'spotify_control requires "code".', (code, actor) =>
-            roomManager.controlSpotify(code, actor, action)
+            roomManager.controlSpotify(code, actor, action, volume as number | undefined)
           );
           return;
         }

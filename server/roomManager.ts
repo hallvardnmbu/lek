@@ -717,8 +717,9 @@ export class RoomManager {
   controlSpotify(
     rawCode: string,
     actor: { playerId?: string; hostToken?: string },
-    action: SpotifyControlAction
-  ): ActionResult<{ playing: boolean }> {
+    action: SpotifyControlAction,
+    volume?: number
+  ): ActionResult<{ playing: boolean; volume: number }> {
     const auth = this.requireAuthorizedRoom(
       rawCode,
       actor,
@@ -726,6 +727,20 @@ export class RoomManager {
     );
     if (!auth.ok) return auth;
     const { room } = auth;
+
+    if (action === 'volume') {
+      if (typeof volume !== 'number' || !Number.isFinite(volume)) {
+        return {
+          ok: false,
+          code: 'BAD_PAYLOAD',
+          message: 'spotify_control "volume" requires a numeric "volume" (0-100).',
+        };
+      }
+      room.lastActivityAt = Date.now();
+      void this.spotify.setVolume(volume);
+      this.broadcastState(room);
+      return { ok: true, playing: this.spotify.isPlaying, volume: this.spotify.volume };
+    }
 
     room.lastActivityAt = Date.now();
     if (action === 'play') {
@@ -739,7 +754,7 @@ export class RoomManager {
     }
 
     this.broadcastState(room);
-    return { ok: true, playing: this.spotify.isPlaying };
+    return { ok: true, playing: this.spotify.isPlaying, volume: this.spotify.volume };
   }
 
   private resetPlayers(room: InternalRoom): void {
@@ -811,6 +826,7 @@ export class RoomManager {
       hostState,
       playerState,
       spotifyPlaying: this.spotify.isPlaying,
+      spotifyVolume: this.spotify.volume,
     };
   }
 

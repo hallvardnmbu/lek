@@ -5,6 +5,7 @@ interface SpotifyWebPlayer {
   connect(): Promise<boolean>;
   disconnect(): void;
   activateElement?(): Promise<void>;
+  setVolume?(volume: number): Promise<void>;
   addListener(
     event: 'ready' | 'not_ready',
     cb: (payload: { device_id: string }) => void
@@ -32,6 +33,7 @@ declare global {
 
 let sdkPromise: Promise<SpotifyNamespace | null> | null = null;
 let activePlayer: SpotifyWebPlayer | null = null;
+let desiredVolume = 1;
 
 async function fetchAccessToken(): Promise<string | null> {
   try {
@@ -80,6 +82,11 @@ export function activateSpotifyPlayer(): void {
   void activePlayer?.activateElement?.();
 }
 
+export function setSpotifyPlayerVolume(volumePercent: number): void {
+  desiredVolume = Math.max(0, Math.min(1, volumePercent / 100));
+  void activePlayer?.setVolume?.(desiredVolume).catch(() => {});
+}
+
 export function initSpotifyPlayer(): () => void {
   let disposed = false;
   let player: SpotifyWebPlayer | null = null;
@@ -102,7 +109,7 @@ export function initSpotifyPlayer(): () => void {
     let cachedToken: string | null = initialToken;
     player = new spotifySdk.Player({
       name: PLAYER_NAME,
-      volume: 1,
+      volume: desiredVolume,
       getOAuthToken: (cb) => {
         if (cachedToken) {
           const token = cachedToken;

@@ -25,6 +25,9 @@ function createMockSpotify() {
     queue(track) {
       calls.push(`queue:${track}`);
     },
+    setVolume(volumePercent) {
+      calls.push(`volume:${volumePercent}`);
+    },
     transfer(deviceId, play) {
       calls.push(`transfer:${deviceId}:${play ?? true}`);
     },
@@ -444,6 +447,7 @@ describe('RoomManager & GameDefinition foundation', () => {
     if (!p1.ok || !p2.ok) return;
 
     expect(manager.buildStateForClient(room).spotifyPlaying).toBe(true);
+    expect(manager.buildStateForClient(room).spotifyVolume).toBe(100);
 
     const toggledOff = manager.controlSpotify(room.code, { hostToken }, 'toggle');
     expect(toggledOff.ok && toggledOff.playing === false).toBe(true);
@@ -453,7 +457,13 @@ describe('RoomManager & GameDefinition foundation', () => {
     expect(toggledOn.ok && toggledOn.playing === true).toBe(true);
 
     expect(manager.controlSpotify(room.code, { hostToken }, 'skip').ok).toBe(true);
-    expect(calls).toEqual(['pause', 'play', 'skip']);
+    const volSet = manager.controlSpotify(room.code, { hostToken }, 'volume', 40);
+    expect(volSet.ok && volSet.volume === 40).toBe(true);
+    expect(manager.buildStateForClient(room).spotifyVolume).toBe(40);
+    expect(manager.controlSpotify(room.code, { hostToken }, 'volume', 150).ok).toBe(true);
+    expect(manager.buildStateForClient(room).spotifyVolume).toBe(100);
+    expect(manager.controlSpotify(room.code, { hostToken }, 'volume').ok).toBe(false);
+    expect(calls).toEqual(['pause', 'play', 'skip', 'volume:40', 'volume:100']);
 
     calls.length = 0;
     expect(manager.startGame(room.code, { hostToken }, { gameId: 'roulette' }).ok).toBe(true);

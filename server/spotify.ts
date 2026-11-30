@@ -22,6 +22,7 @@ export interface SpotifyPlayerTransport {
   pause(): void | Promise<void>;
   skip(): void | Promise<void>;
   queue(trackIdOrUri: string): void | Promise<void>;
+  setVolume?(volumePercent: number): void | Promise<void>;
   transfer?(deviceId: string, play?: boolean): void | Promise<void>;
   clearDevice?(deviceId?: string): void;
 }
@@ -29,10 +30,12 @@ export interface SpotifyPlayerTransport {
 export interface SpotifyPlaybackService {
   readonly isPlaying: boolean;
   readonly isInterrupted: boolean;
+  readonly volume: number;
   play(): Promise<void>;
   pause(): Promise<void>;
   togglePlay(): Promise<boolean>;
   skip(): Promise<void>;
+  setVolume(volumePercent: number): Promise<number>;
   interrupt(trackIdOrUri: string): Promise<void>;
   resume(): Promise<void>;
   transfer(deviceId: string): Promise<void>;
@@ -196,6 +199,11 @@ export class SpotifyClient implements SpotifyPlayerTransport {
     await this.playerCommand(`${API_URL}/me/player/queue?uri=${uri}`, 'POST');
   }
 
+  async setVolume(volumePercent: number): Promise<void> {
+    const clamped = Math.max(0, Math.min(100, Math.round(volumePercent)));
+    await this.playerCommand(`${API_URL}/me/player/volume?volume_percent=${clamped}`, 'PUT');
+  }
+
   async transfer(deviceId: string, play = true): Promise<void> {
     this.deviceId = deviceId;
     await this.playerCommand(`${API_URL}/me/player`, 'PUT', {
@@ -345,6 +353,7 @@ export class SpotifyClient implements SpotifyPlayerTransport {
 export class SpotifyPlayback implements SpotifyPlaybackService {
   private playing = true;
   private interrupted = false;
+  private volumeLevel = 100;
 
   constructor(private readonly transport: SpotifyPlayerTransport) {}
 
@@ -354,6 +363,10 @@ export class SpotifyPlayback implements SpotifyPlaybackService {
 
   get isInterrupted(): boolean {
     return this.interrupted;
+  }
+
+  get volume(): number {
+    return this.volumeLevel;
   }
 
   async play(): Promise<void> {
@@ -380,6 +393,13 @@ export class SpotifyPlayback implements SpotifyPlaybackService {
     await this.transport.skip();
   }
 
+  async setVolume(volumePercent: number): Promise<number> {
+    const clamped = Math.max(0, Math.min(100, Math.round(volumePercent)));
+    this.volumeLevel = clamped;
+    await this.transport.setVolume?.(clamped);
+    return this.volumeLevel;
+  }
+
   async interrupt(trackIdOrUri: string): Promise<void> {
     if (!trackIdOrUri) return;
     this.interrupted = true;
@@ -401,6 +421,9 @@ export class SpotifyPlayback implements SpotifyPlaybackService {
   async transfer(deviceId: string): Promise<void> {
     if (!deviceId) return;
     await this.transport.transfer?.(deviceId, this.playing);
+    if (this.volumeLevel !== 100) {
+      await this.transport.setVolume?.(this.volumeLevel);
+    }
   }
 
   clearDevice(deviceId?: string): void {

@@ -295,6 +295,20 @@ button {
   font-weight: 700;
 }
 
+.spotify-volume {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.spotify-volume-value {
+  min-width: 3.2ch;
+  text-align: center;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+
 .timer-pill.urgent {
   color: #fca5a5;
 }

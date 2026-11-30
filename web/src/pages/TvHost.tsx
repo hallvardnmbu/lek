@@ -3,7 +3,7 @@ import { TvExitModal } from '../components/tv/TvExitModal';
 import { TvStage } from '../components/tv/TvStage';
 import { createDpadNav } from '../lib/dpad';
 import { playJoinPling } from '../lib/sfx';
-import { activateSpotifyPlayer, initSpotifyPlayer } from '../lib/spotify';
+import { activateSpotifyPlayer, initSpotifyPlayer, setSpotifyPlayerVolume } from '../lib/spotify';
 import { exitTizenApp, initTizenTv, reloadApp } from '../lib/tizen';
 import { createGameSocket, loadHostToken, saveHostToken } from '../lib/ws';
 
@@ -64,6 +64,15 @@ export function TvHost() {
     }
   );
 
+  createEffect(
+    () => state()?.spotifyVolume,
+    (vol) => {
+      if (typeof vol === 'number') {
+        setSpotifyPlayerVolume(vol);
+      }
+    }
+  );
+
   const abortGame = () => {
     const s = state();
     if (!s) return;
@@ -80,6 +89,18 @@ export function TvHost() {
     socket.send({
       type: 'spotify_control',
       payload: { code: s.code, hostToken: hostToken(), action },
+    });
+  };
+
+  const setSpotifyVolume = (volume: number) => {
+    const s = state();
+    if (!s) return;
+    const clamped = Math.max(0, Math.min(100, Math.round(volume)));
+    activateSpotifyPlayer();
+    setSpotifyPlayerVolume(clamped);
+    socket.send({
+      type: 'spotify_control',
+      payload: { code: s.code, hostToken: hostToken(), action: 'volume', volume: clamped },
     });
   };
 
@@ -106,6 +127,25 @@ export function TvHost() {
                 <button class="btn" onClick={() => controlSpotify('skip')}>
                   Skip
                 </button>
+                <div class="spotify-volume">
+                  <button
+                    class="btn"
+                    onClick={() => setSpotifyVolume((s().spotifyVolume ?? 100) - 10)}
+                    disabled={(s().spotifyVolume ?? 100) <= 0}
+                    aria-label="Decrease Spotify volume"
+                  >
+                    Vol -
+                  </button>
+                  <span class="spotify-volume-value">{s().spotifyVolume ?? 100}%</span>
+                  <button
+                    class="btn"
+                    onClick={() => setSpotifyVolume((s().spotifyVolume ?? 100) + 10)}
+                    disabled={(s().spotifyVolume ?? 100) >= 100}
+                    aria-label="Increase Spotify volume"
+                  >
+                    Vol +
+                  </button>
+                </div>
                 <Show when={s().phase === 'PLAYING'}>
                   <button class="btn" onClick={abortGame}>
                     Abort
