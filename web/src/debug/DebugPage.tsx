@@ -336,8 +336,6 @@ export function DebugPage() {
                     hostToken={hostToken()}
                     remainingMs={socket.remainingMs()}
                     lastEvent={socket.lastEvent()}
-                    muted
-                    onToggleSound={() => {}}
                     send={socket.send}
                     sendAction={(action) =>
                       socket.sendAction(action, { hostToken: hostToken() })

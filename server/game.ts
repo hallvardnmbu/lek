@@ -1,4 +1,5 @@
 import type { GameAction, GameInfo } from '../shared/protocol';
+import type { SpotifyPlaybackService } from './spotify';
 
 export interface GamePlayer {
   id: string;
@@ -24,6 +25,7 @@ export interface GameContext {
   sendEventToPlayer(playerId: string, event: string, payload?: unknown): void;
   emitWebhook(event: string, data: unknown): void;
   endGame(): void;
+  spotify?: SpotifyPlaybackService;
 }
 
 /**

@@ -1,8 +1,8 @@
 import { Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
 import { TvExitModal } from '../components/tv/TvExitModal';
 import { TvStage } from '../components/tv/TvStage';
-import { createLobbyMusic } from '../lib/audio';
 import { createDpadNav } from '../lib/dpad';
+import { playJoinPling } from '../lib/sfx';
 import { exitTizenApp, initTizenTv, reloadApp } from '../lib/tizen';
 import { createGameSocket, loadHostToken, saveHostToken } from '../lib/ws';
 
@@ -40,11 +40,6 @@ export function TvHost() {
     onReturn: () => setShowExitModal((prev) => !prev),
   });
 
-  const lobbyMusic = createLobbyMusic('/lobby.mp3', () => {
-    const phase = state()?.phase;
-    return phase === 'LOBBY' || phase === 'GAME_SELECT';
-  });
-
   createEffect(
     () => {
       const s = state();
@@ -62,7 +57,7 @@ export function TvHost() {
       const hasNewJoin = snap.ids.some((id) => !seenPlayerIds.has(id));
       seenPlayerIds = new Set(snap.ids);
       if (hasNewJoin && snap.phase === 'LOBBY') {
-        lobbyMusic.playJoinPling();
+        playJoinPling();
       }
     }
   );
@@ -73,6 +68,15 @@ export function TvHost() {
     socket.send({
       type: 'abort_game',
       payload: { code: s.code, hostToken: hostToken() },
+    });
+  };
+
+  const controlSpotify = (action: 'toggle' | 'skip') => {
+    const s = state();
+    if (!s) return;
+    socket.send({
+      type: 'spotify_control',
+      payload: { code: s.code, hostToken: hostToken(), action },
     });
   };
 
@@ -93,6 +97,12 @@ export function TvHost() {
           <Show when={state()}>
             {(s) => (
               <div class="tv-room-strip">
+                <button class="btn" onClick={() => controlSpotify('toggle')}>
+                  {s().spotifyPlaying === false ? 'Play' : 'Pause'}
+                </button>
+                <button class="btn" onClick={() => controlSpotify('skip')}>
+                  Skip
+                </button>
                 <Show when={s().phase === 'PLAYING'}>
                   <button class="btn" onClick={abortGame}>
                     Abort
@@ -130,8 +140,6 @@ export function TvHost() {
               hostToken={hostToken()}
               remainingMs={socket.remainingMs()}
               lastEvent={socket.lastEvent()}
-              muted={lobbyMusic.muted()}
-              onToggleSound={lobbyMusic.toggleMute}
               send={socket.send}
               sendAction={(action) => socket.sendAction(action, { hostToken: hostToken() })}
             />

@@ -36,51 +36,9 @@ function MusicQuizTvView(props: TvGameViewProps<MusicQuizHostView>) {
     )
   );
 
-  let audio: HTMLAudioElement | undefined;
-  let playingKey = '';
-
   onSettled(() => {
     loadQuizCatalog();
-    audio = new Audio();
-    audio.preload = 'auto';
-    return () => {
-      audio?.pause();
-      if (audio) audio.src = '';
-      audio = undefined;
-    };
   });
-
-  createEffect(
-    () => {
-      const v = view();
-      return {
-        roundId: props.state.roundId,
-        round: v?.round ?? 0,
-        audioUrl: v?.phase === 'GUESSING' ? v.audioUrl : null,
-      };
-    },
-    (deps) => {
-      if (!audio) return;
-      if (!deps.audioUrl) {
-        audio.pause();
-        playingKey = '';
-        return;
-      }
-      const key = `${deps.roundId}:${deps.round}:${deps.audioUrl}`;
-      if (key === playingKey) return;
-      playingKey = key;
-      audio.src = deps.audioUrl;
-      audio.currentTime = 0;
-      const attempt = audio.play();
-      if (attempt) {
-        attempt.catch(() => {
-          const retry = () => audio?.play().catch(() => {});
-          window.addEventListener('keydown', retry, { once: true });
-          window.addEventListener('pointerdown', retry, { once: true });
-        });
-      }
-    }
-  );
 
   const nextHint = () => {
     const v = view();
@@ -113,9 +71,6 @@ function MusicQuizTvView(props: TvGameViewProps<MusicQuizHostView>) {
           <span />
         </div>
         <h1 class="tv-hero-title">What's the song?</h1>
-        <Show when={!view()?.audioUrl}>
-          <p class="mq-no-audio">No clip</p>
-        </Show>
         <TvActedArms
           players={props.state.players}
           actedIds={view()?.guessedPlayerIds ?? []}

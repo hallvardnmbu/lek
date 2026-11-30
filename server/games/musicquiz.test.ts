@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import type { GameContext, GameDefinition } from '../game';
+import { SpotifyPlayback } from '../spotify';
 import type {
   MusicQuizHostView,
   MusicQuizPlayerView,
@@ -37,6 +38,21 @@ function createTestCtx(roomCode: string, players: TestPlayer[]) {
   const scores = new Map<string, number>();
   const timers: number[] = [];
   let ended = false;
+  const spotifyCalls: string[] = [];
+  const spotify = new SpotifyPlayback({
+    play() {
+      spotifyCalls.push('play');
+    },
+    pause() {
+      spotifyCalls.push('pause');
+    },
+    skip() {
+      spotifyCalls.push('skip');
+    },
+    queue(track) {
+      spotifyCalls.push(`queue:${track}`);
+    },
+  });
 
   const toGamePlayers = () =>
     players.map((p) => ({
@@ -68,11 +84,13 @@ function createTestCtx(roomCode: string, players: TestPlayer[]) {
     endGame: () => {
       ended = true;
     },
+    spotify,
   };
 
   return {
     ctx,
     timers,
+    spotifyCalls,
     isEnded: () => ended,
     score: (id: string) => scores.get(id) ?? 0,
   };
@@ -86,16 +104,18 @@ const twoPlayers: TestPlayer[] = [
 describe('Music Quiz game', () => {
   it('runs intro -> guessing -> reveal rounds and ends automatically after totalRounds', () => {
     const game = makeGame();
-    const { ctx, isEnded, score } = createTestCtx('mq-lifecycle', twoPlayers);
+    const { ctx, spotifyCalls, isEnded, score } = createTestCtx('mq-lifecycle', twoPlayers);
 
     let state = game.onStart(ctx, { rounds: 2 });
     expect(state.phase).toBe('INTRO');
     expect(state.round).toBe(1);
     expect(state.totalRounds).toBe(2);
     expect(state.songs).toHaveLength(2);
+    expect(spotifyCalls).toEqual([]);
 
     state = game.onTimerExpired(ctx, state)!;
     expect(state.phase).toBe('GUESSING');
+    expect(spotifyCalls).toEqual([`queue:${state.songs[0].id}`, 'skip']);
 
     const guessingHost = game.getHostView(state, ctx);
     expect(guessingHost.audioUrl).toBe(state.songs[0].previewUrl);
@@ -148,6 +168,13 @@ describe('Music Quiz game', () => {
 
     state = game.onTimerExpired(ctx, state)!;
     expect(isEnded()).toBe(true);
+    expect(spotifyCalls).toEqual([
+      `queue:${state.songs[0].id}`,
+      'skip',
+      `queue:${state.songs[1].id}`,
+      'skip',
+      'skip',
+    ]);
   });
 
   it('locks one guess per player and ignores guesses outside the guessing phase', () => {

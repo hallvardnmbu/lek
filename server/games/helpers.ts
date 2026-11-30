@@ -1,4 +1,17 @@
 import type { GameContext, GamePlayer } from '../game';
+import { spotifyPlayback } from '../spotify';
+
+export function pickRandom<T>(items: readonly T[]): T {
+  return items[Math.floor(Math.random() * items.length)];
+}
+
+export function interruptWithSong(ctx: GameContext, trackIdOrUri: string): void {
+  void (ctx.spotify ?? spotifyPlayback).interrupt(trackIdOrUri);
+}
+
+export function resumeSpotify(ctx: GameContext): void {
+  void (ctx.spotify ?? spotifyPlayback).resume();
+}
 
 export function shuffle<T>(items: readonly T[]): T[] {
   const copy = [...items];

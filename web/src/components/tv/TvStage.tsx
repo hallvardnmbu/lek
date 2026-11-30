@@ -11,8 +11,6 @@ interface TvStageProps {
   hostToken?: string;
   remainingMs: number | null;
   lastEvent: { event: string; payload: unknown; at: number } | null;
-  muted: boolean;
-  onToggleSound: () => void;
   send: (msg: ClientMessage) => void;
   sendAction: (action: GameAction) => void;
 }
@@ -43,8 +41,6 @@ export function TvStage(props: TvStageProps) {
           state={props.state}
           joinUrl={`${window.location.origin}/play/${props.state.code}`}
           canEnterSelector={props.state.players.length >= props.state.minPlayers}
-          muted={props.muted}
-          onToggleSound={props.onToggleSound}
           onOpenSelector={() => sendHost('open_game_selector')}
         />
       </Show>

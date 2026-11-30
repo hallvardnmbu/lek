@@ -7,7 +7,8 @@ import {
   totalSpinDurationMs,
 } from '../../shared/games/roulette';
 import type { GameContext } from '../game';
-import { rouletteGame } from './roulette';
+import { SpotifyPlayback } from '../spotify';
+import { ROULETTE_SONGS, rouletteGame } from './roulette';
 
 interface TestPlayer {
   id: string;
@@ -21,6 +22,21 @@ function createTestCtx(players: TestPlayer[]) {
   let ended = false;
   const events: Array<{ event: string; payload: unknown }> = [];
   const scores = new Map<string, number>();
+  const spotifyCalls: string[] = [];
+  const spotify = new SpotifyPlayback({
+    play() {
+      spotifyCalls.push('play');
+    },
+    pause() {
+      spotifyCalls.push('pause');
+    },
+    skip() {
+      spotifyCalls.push('skip');
+    },
+    queue(track) {
+      spotifyCalls.push(`queue:${track}`);
+    },
+  });
 
   const toGamePlayers = () =>
     players.map((p) => ({
@@ -53,12 +69,14 @@ function createTestCtx(players: TestPlayer[]) {
     endGame: () => {
       ended = true;
     },
+    spotify,
   };
 
   return {
     ctx,
     timers,
     events,
+    spotifyCalls,
     getCleared: () => cleared,
     isEnded: () => ended,
     score: (id: string) => scores.get(id) ?? 0,
@@ -92,10 +110,13 @@ describe('Roulette game', () => {
   });
 
   it('spins once, holds on STOPPED for STOPPED_HOLD_MS, then ends the game automatically', () => {
-    const { ctx, timers, events, getCleared, isEnded, score } = createTestCtx(threePlayers);
+    const { ctx, timers, events, spotifyCalls, getCleared, isEnded, score } = createTestCtx(threePlayers);
     let state = rouletteGame.onStart(ctx);
 
     expect(state.phase).toBe('SPINNING');
+    expect(spotifyCalls.length).toBe(2);
+    expect(ROULETTE_SONGS.map((id) => `queue:${id}`)).toContain(spotifyCalls[0]);
+    expect(spotifyCalls[1]).toBe('skip');
     expect(timers.length).toBe(1);
     expect(timers[0].ms).toBe(SPIN_LEAD_MS + totalSpinDurationMs(state.totalSteps));
 
@@ -138,6 +159,7 @@ describe('Roulette game', () => {
     state = rouletteGame.onTimerExpired!(ctx, state)!;
     expect(getCleared()).toBe(1);
     expect(isEnded()).toBe(true);
+    expect(spotifyCalls).toEqual([spotifyCalls[0], 'skip', 'skip']);
   });
 
   it('ignores spin actions after stopping since roulette is single-spin', () => {

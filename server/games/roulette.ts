@@ -9,9 +9,21 @@ import {
   type RouletteSpinSchedule,
 } from '../../shared/games/roulette';
 import type { GameContext, GameDefinition } from '../game';
-import { awardCappedScore, connectedOrAllPlayers, playerName } from './helpers';
+import {
+  awardCappedScore,
+  connectedOrAllPlayers,
+  interruptWithSong,
+  pickRandom,
+  playerName,
+  resumeSpotify,
+} from './helpers';
 
 export { STOPPED_HOLD_MS };
+
+export const ROULETTE_SONGS = [
+  '6AUa8wTZRCRVpnwFrYXO78',
+  '0tToXl2l1wPtpTPYu7J5ej',
+] as const;
 
 export interface RouletteState {
   phase: RoulettePhase;
@@ -47,6 +59,7 @@ function startSpin(ctx: GameContext): RouletteState {
     Math.floor(Math.random() * playerOrder.length);
   const spinStartAt = Date.now() + SPIN_LEAD_MS;
 
+  interruptWithSong(ctx, pickRandom(ROULETTE_SONGS));
   ctx.setTimer(SPIN_LEAD_MS + totalSpinDurationMs(totalSteps));
 
   return {
@@ -90,6 +103,7 @@ export const rouletteGame: GameDefinition<
   onTimerExpired(ctx, state) {
     if (state.phase === 'STOPPED') {
       ctx.clearTimer();
+      resumeSpotify(ctx);
       ctx.endGame();
       return state;
     }
@@ -121,6 +135,7 @@ export const rouletteGame: GameDefinition<
     const selectedId = state.selectedId === playerId ? null : state.selectedId;
     if (playerOrder.length === 0) {
       ctx.clearTimer();
+      resumeSpotify(ctx);
       ctx.endGame();
       return {
         ...state,
@@ -135,6 +150,10 @@ export const rouletteGame: GameDefinition<
       startIndex: state.startIndex % playerOrder.length,
       selectedId,
     };
+  },
+
+  onEnd(ctx) {
+    resumeSpotify(ctx);
   },
 
   getHostView(state, ctx): RouletteHostView {

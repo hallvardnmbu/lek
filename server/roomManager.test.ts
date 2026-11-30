@@ -1,11 +1,38 @@
 import { describe, expect, it } from 'bun:test';
 import { GameRegistry, type GameDefinition } from './game';
 import { RoomManager, type RoomBroadcaster } from './roomManager';
+import {
+  SpotifyClient,
+  SpotifyPlayback,
+  resolveSpotifyCallbackUri,
+  type SpotifyPlaybackService,
+  type SpotifyPlayerTransport,
+} from './spotify';
 import { WebhookManager, verifyWebhookSignature } from './webhooks';
+
+function createMockSpotify() {
+  const calls: string[] = [];
+  const transport: SpotifyPlayerTransport = {
+    play() {
+      calls.push('play');
+    },
+    pause() {
+      calls.push('pause');
+    },
+    skip() {
+      calls.push('skip');
+    },
+    queue(track) {
+      calls.push(`queue:${track}`);
+    },
+  };
+  return { calls, spotify: new SpotifyPlayback(transport) };
+}
 
 function createTestHarness(options?: {
   registry?: GameRegistry;
   webhooks?: WebhookManager;
+  spotify?: SpotifyPlaybackService;
   randomizedNextDelayMs?: number;
 }) {
   const hostMessages: unknown[] = [];
@@ -30,6 +57,7 @@ function createTestHarness(options?: {
     enableTickInterval: false,
     registry: options?.registry,
     webhooks: options?.webhooks,
+    spotify: options?.spotify,
     randomizedNextDelayMs: options?.randomizedNextDelayMs,
   });
 
@@ -397,6 +425,60 @@ describe('RoomManager & GameDefinition foundation', () => {
     expect(room.phase).toBe('ENDED');
 
     manager.disposeRoom(room.code);
+  });
+
+  it('controls Spotify play/pause/skip and auto-resumes after an interrupting game ends or aborts', () => {
+    const { calls, spotify } = createMockSpotify();
+    const { manager } = createTestHarness({ spotify });
+    const { room, hostToken } = manager.createRoom();
+
+    const p1 = manager.joinRoom(room.code, 'Alice');
+    const p2 = manager.joinRoom(room.code, 'Bob');
+    expect(p1.ok && p2.ok).toBe(true);
+    if (!p1.ok || !p2.ok) return;
+
+    expect(manager.buildStateForClient(room).spotifyPlaying).toBe(true);
+
+    const toggledOff = manager.controlSpotify(room.code, { hostToken }, 'toggle');
+    expect(toggledOff.ok && toggledOff.playing === false).toBe(true);
+    expect(manager.buildStateForClient(room).spotifyPlaying).toBe(false);
+
+    const toggledOn = manager.controlSpotify(room.code, { hostToken }, 'toggle');
+    expect(toggledOn.ok && toggledOn.playing === true).toBe(true);
+
+    expect(manager.controlSpotify(room.code, { hostToken }, 'skip').ok).toBe(true);
+    expect(calls).toEqual(['pause', 'play', 'skip']);
+
+    calls.length = 0;
+    expect(manager.startGame(room.code, { hostToken }, { gameId: 'roulette' }).ok).toBe(true);
+    expect(spotify.isInterrupted).toBe(true);
+    expect(calls.length).toBe(2);
+    expect(calls[0]).toMatch(/^queue:/);
+    expect(calls[1]).toBe('skip');
+
+    expect(manager.abortGame(room.code, { hostToken }).ok).toBe(true);
+    expect(spotify.isInterrupted).toBe(false);
+    expect(calls[2]).toBe('skip');
+
+    manager.disposeRoom(room.code);
+  });
+
+  it('builds Spotify OAuth callback URIs and authorize URLs for local and production hosts', () => {
+    const prodReq = new Request('http://party.apati.no/callback');
+    const prodUri = resolveSpotifyCallbackUri(prodReq, new URL(prodReq.url));
+    expect(prodUri).toBe('https://party.apati.no/callback');
+
+    const localReq = new Request('http://localhost:3000/callback');
+    const localUri = resolveSpotifyCallbackUri(localReq, new URL(localReq.url));
+    expect(localUri).toBe('http://127.0.0.1:3000/callback');
+
+    const client = new SpotifyClient('test-id', 'test-secret', undefined, null);
+    const authUrl = new URL(client.getAuthorizeUrl(prodUri));
+    expect(authUrl.origin + authUrl.pathname).toBe('https://accounts.spotify.com/authorize');
+    expect(authUrl.searchParams.get('client_id')).toBe('test-id');
+    expect(authUrl.searchParams.get('response_type')).toBe('code');
+    expect(authUrl.searchParams.get('redirect_uri')).toBe('https://party.apati.no/callback');
+    expect(authUrl.searchParams.get('scope')).toContain('user-modify-playback-state');
   });
 });
 

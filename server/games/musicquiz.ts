@@ -13,7 +13,9 @@ import {
   awardCappedScore,
   connectedPlayers,
   createRoomHistory,
+  interruptWithSong,
   parseRounds,
+  resumeSpotify,
   shuffle,
   withoutKey,
 } from './helpers';
@@ -83,6 +85,7 @@ function speedBonus(state: MusicQuizState, guessedAt: number): number {
 function reveal(ctx: GameContext, state: MusicQuizState): MusicQuizState {
   const song = currentSong(state);
   if (!song) {
+    resumeSpotify(ctx);
     ctx.endGame();
     return state;
   }
@@ -112,12 +115,17 @@ function reveal(ctx: GameContext, state: MusicQuizState): MusicQuizState {
 function startGuessing(ctx: GameContext, state: MusicQuizState): MusicQuizState {
   state.phase = 'GUESSING';
   state.roundStartedAt = Date.now();
+  const song = currentSong(state);
+  if (song) {
+    interruptWithSong(ctx, song.id);
+  }
   ctx.setTimer(GUESS_MS);
   return state;
 }
 
 function nextRound(ctx: GameContext, state: MusicQuizState): MusicQuizState {
   if (state.round >= state.totalRounds) {
+    resumeSpotify(ctx);
     ctx.endGame();
     return state;
   }
@@ -203,6 +211,10 @@ export function createMusicQuizGame(
     onPlayerLeave(ctx, state, playerId) {
       state.guesses = withoutKey(state.guesses, playerId);
       return maybeReveal(ctx, state);
+    },
+
+    onEnd(ctx) {
+      resumeSpotify(ctx);
     },
 
     getHostView(state, ctx) {

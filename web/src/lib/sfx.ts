@@ -56,3 +56,36 @@ export function playShootSound(): void {
 export function playHitSound(): void {
   playBlip({ type: 'sawtooth', from: 220, to: 40, duration: 0.45, volume: 0.18 });
 }
+
+export function playJoinPling(): void {
+  const ctx = getContext();
+  if (!ctx) return;
+
+  const triggerTone = () => {
+    const now = ctx.currentTime;
+    const notes = [587.33, 880];
+    notes.forEach((freq, idx) => {
+      const start = now + idx * 0.075;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.14, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.24);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.25);
+    });
+  };
+
+  if (ctx.state === 'suspended') {
+    void ctx
+      .resume()
+      .then(triggerTone)
+      .catch(() => {});
+  } else {
+    triggerTone();
+  }
+}

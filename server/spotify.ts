@@ -1,5 +1,11 @@
+import { mkdir } from 'fs/promises';
+import { dirname, resolve } from 'path';
+
+const AUTHORIZE_URL = 'https://accounts.spotify.com/authorize';
 const TOKEN_URL = 'https://accounts.spotify.com/api/token';
 const API_URL = 'https://api.spotify.com/v1';
+const PLAYER_SCOPES = 'user-modify-playback-state user-read-playback-state';
+const AUTH_CACHE_PATH = resolve(import.meta.dir, './data/spotify-auth.json');
 const PLAYLIST_PAGE_LIMIT = 100;
 const TOKEN_REFRESH_MARGIN_MS = 60_000;
 const DEFAULT_TOKEN_TTL_MS = 3_600_000;
@@ -8,6 +14,24 @@ export interface SpotifyTrack {
   id: string;
   title: string;
   artists: string[];
+}
+
+export interface SpotifyPlayerTransport {
+  play(): void | Promise<void>;
+  pause(): void | Promise<void>;
+  skip(): void | Promise<void>;
+  queue(trackIdOrUri: string): void | Promise<void>;
+}
+
+export interface SpotifyPlaybackService {
+  readonly isPlaying: boolean;
+  readonly isInterrupted: boolean;
+  play(): Promise<void>;
+  pause(): Promise<void>;
+  togglePlay(): Promise<boolean>;
+  skip(): Promise<void>;
+  interrupt(trackIdOrUri: string): Promise<void>;
+  resume(): Promise<void>;
 }
 
 interface SpotifyApiTrack {
@@ -22,17 +46,80 @@ interface SpotifyPlaylistPage {
   items: Array<{ track: SpotifyApiTrack | null } | null>;
 }
 
-export class SpotifyClient {
+interface TokenGrantResult {
+  accessToken: string;
+  expiresAt: number;
+  refreshToken?: string;
+}
+
+export function toSpotifyTrackUri(trackIdOrUri: string): string {
+  return trackIdOrUri.startsWith('spotify:track:')
+    ? trackIdOrUri
+    : `spotify:track:${trackIdOrUri}`;
+}
+
+export function resolveSpotifyCallbackUri(req: Request, url: URL): string {
+  if (url.hostname === 'party.apati.no') {
+    return 'https://party.apati.no/callback';
+  }
+  if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') {
+    const port = url.port || '3000';
+    return `http://127.0.0.1:${port}/callback`;
+  }
+  const proto = req.headers.get('x-forwarded-proto') ?? url.protocol.replace(':', '');
+  return `${proto}://${url.host}/callback`;
+}
+
+export class SpotifyClient implements SpotifyPlayerTransport {
   private token: string | null = null;
   private tokenExpiresAt = 0;
+  private userToken: string | null = null;
+  private userTokenExpiresAt = 0;
+  private refreshToken: string | null;
+  private loadedCachedAuth = false;
 
   constructor(
     private readonly clientId: string | undefined = process.env.SPOTIFY_CLIENT_ID,
-    private readonly clientSecret: string | undefined = process.env.SPOTIFY_CLIENT_SECRET
-  ) {}
+    private readonly clientSecret: string | undefined = process.env.SPOTIFY_CLIENT_SECRET,
+    initialRefreshToken: string | undefined = process.env.SPOTIFY_REFRESH_TOKEN,
+    private readonly authCachePath: string | null = AUTH_CACHE_PATH
+  ) {
+    this.refreshToken = initialRefreshToken ?? null;
+  }
 
   get configured(): boolean {
     return Boolean(this.clientId && this.clientSecret);
+  }
+
+  getAuthorizeUrl(redirectUri: string): string {
+    if (!this.clientId) {
+      throw new Error('SPOTIFY_CLIENT_ID is not configured');
+    }
+    const params = new URLSearchParams({
+      client_id: this.clientId,
+      response_type: 'code',
+      redirect_uri: redirectUri,
+      scope: PLAYER_SCOPES,
+    });
+    return `${AUTHORIZE_URL}?${params.toString()}`;
+  }
+
+  async exchangeCode(code: string, redirectUri: string): Promise<void> {
+    if (!this.configured) {
+      throw new Error('Spotify client credentials missing (set SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET)');
+    }
+    const body = new URLSearchParams({
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: redirectUri,
+    });
+    const grant = await this.requestToken(body.toString());
+    this.userToken = grant.accessToken;
+    this.userTokenExpiresAt = grant.expiresAt;
+    if (grant.refreshToken) {
+      this.refreshToken = grant.refreshToken;
+      await this.saveRefreshToken(grant.refreshToken);
+    }
   }
 
   async getPlaylistTracks(playlistId: string): Promise<SpotifyTrack[]> {
@@ -61,10 +148,57 @@ export class SpotifyClient {
     return tracks;
   }
 
-  private async authedFetch(url: string): Promise<Response> {
-    const res = await fetch(url, { headers: { Authorization: `Bearer ${await this.ensureToken()}` } });
+  async play(): Promise<void> {
+    await this.playerCommand(`${API_URL}/me/player/play`, 'PUT');
+  }
+
+  async pause(): Promise<void> {
+    await this.playerCommand(`${API_URL}/me/player/pause`, 'PUT');
+  }
+
+  async skip(): Promise<void> {
+    await this.playerCommand(`${API_URL}/me/player/next`, 'POST');
+  }
+
+  async queue(trackIdOrUri: string): Promise<void> {
+    const uri = encodeURIComponent(toSpotifyTrackUri(trackIdOrUri));
+    await this.playerCommand(`${API_URL}/me/player/queue?uri=${uri}`, 'POST');
+  }
+
+  private async playerCommand(url: string, method: 'POST' | 'PUT'): Promise<void> {
+    if (!this.configured) return;
+    try {
+      await this.userAuthedFetch(url, { method });
+    } catch {
+      return;
+    }
+  }
+
+  private async authedFetch(url: string, init?: RequestInit): Promise<Response> {
+    const res = await fetch(url, {
+      ...init,
+      headers: { ...init?.headers, Authorization: `Bearer ${await this.ensureToken()}` },
+    });
     if (res.status === 401) {
-      return fetch(url, { headers: { Authorization: `Bearer ${await this.fetchToken()}` } });
+      return fetch(url, {
+        ...init,
+        headers: { ...init?.headers, Authorization: `Bearer ${await this.fetchToken()}` },
+      });
+    }
+    return res;
+  }
+
+  private async userAuthedFetch(url: string, init?: RequestInit): Promise<Response> {
+    const res = await fetch(url, {
+      ...init,
+      headers: { ...init?.headers, Authorization: `Bearer ${await this.ensureUserToken()}` },
+    });
+    if (res.status === 401) {
+      const freshToken = this.refreshToken ? await this.refreshUserToken() : await this.fetchToken();
+      return fetch(url, {
+        ...init,
+        headers: { ...init?.headers, Authorization: `Bearer ${freshToken}` },
+      });
     }
     return res;
   }
@@ -75,6 +209,41 @@ export class SpotifyClient {
   }
 
   private async fetchToken(): Promise<string> {
+    const grant = await this.requestToken('grant_type=client_credentials');
+    this.token = grant.accessToken;
+    this.tokenExpiresAt = grant.expiresAt;
+    return this.token;
+  }
+
+  private async ensureUserToken(): Promise<string> {
+    if (this.userToken && Date.now() < this.userTokenExpiresAt) return this.userToken;
+    if (!this.refreshToken && !this.loadedCachedAuth) {
+      this.loadedCachedAuth = true;
+      this.refreshToken = await this.loadRefreshToken();
+    }
+    if (this.refreshToken) {
+      return this.refreshUserToken();
+    }
+    return this.ensureToken();
+  }
+
+  private async refreshUserToken(): Promise<string> {
+    if (!this.refreshToken) return this.fetchToken();
+    const body = new URLSearchParams({
+      grant_type: 'refresh_token',
+      refresh_token: this.refreshToken,
+    });
+    const grant = await this.requestToken(body.toString());
+    this.userToken = grant.accessToken;
+    this.userTokenExpiresAt = grant.expiresAt;
+    if (grant.refreshToken && grant.refreshToken !== this.refreshToken) {
+      this.refreshToken = grant.refreshToken;
+      await this.saveRefreshToken(grant.refreshToken);
+    }
+    return this.userToken;
+  }
+
+  private async requestToken(body: string): Promise<TokenGrantResult> {
     const basic = Buffer.from(`${this.clientId}:${this.clientSecret}`).toString('base64');
     const res = await fetch(TOKEN_URL, {
       method: 'POST',
@@ -82,16 +251,103 @@ export class SpotifyClient {
         Authorization: `Basic ${basic}`,
         'Content-Type': 'application/x-www-form-urlencoded',
       },
-      body: 'grant_type=client_credentials',
+      body,
     });
     if (!res.ok) throw new Error(`Spotify token request failed (${res.status})`);
-    const data = (await res.json()) as { access_token?: string; expires_in?: number };
+    const data = (await res.json()) as {
+      access_token?: string;
+      expires_in?: number;
+      refresh_token?: string;
+    };
     if (!data.access_token) throw new Error('Spotify token response missing access_token');
-    this.token = data.access_token;
-    this.tokenExpiresAt = Date.now() + (data.expires_in ?? 1) * 1000 - TOKEN_REFRESH_MARGIN_MS;
-    if (this.tokenExpiresAt <= Date.now()) this.tokenExpiresAt = Date.now() + DEFAULT_TOKEN_TTL_MS;
-    return this.token;
+    let expiresAt = Date.now() + (data.expires_in ?? 1) * 1000 - TOKEN_REFRESH_MARGIN_MS;
+    if (expiresAt <= Date.now()) expiresAt = Date.now() + DEFAULT_TOKEN_TTL_MS;
+    return {
+      accessToken: data.access_token,
+      expiresAt,
+      refreshToken: data.refresh_token,
+    };
+  }
+
+  private async loadRefreshToken(): Promise<string | null> {
+    if (!this.authCachePath) return null;
+    try {
+      const file = Bun.file(this.authCachePath);
+      if (!(await file.exists())) return null;
+      const parsed = (await file.json()) as { refreshToken?: unknown };
+      return typeof parsed.refreshToken === 'string' && parsed.refreshToken ? parsed.refreshToken : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async saveRefreshToken(refreshToken: string): Promise<void> {
+    if (!this.authCachePath) return;
+    try {
+      await mkdir(dirname(this.authCachePath), { recursive: true });
+      await Bun.write(this.authCachePath, `${JSON.stringify({ refreshToken }, undefined, 2)}\n`);
+    } catch {
+      return;
+    }
+  }
+}
+
+export class SpotifyPlayback implements SpotifyPlaybackService {
+  private playing = true;
+  private interrupted = false;
+
+  constructor(private readonly transport: SpotifyPlayerTransport) {}
+
+  get isPlaying(): boolean {
+    return this.playing;
+  }
+
+  get isInterrupted(): boolean {
+    return this.interrupted;
+  }
+
+  async play(): Promise<void> {
+    this.playing = true;
+    await this.transport.play();
+  }
+
+  async pause(): Promise<void> {
+    this.playing = false;
+    await this.transport.pause();
+  }
+
+  async togglePlay(): Promise<boolean> {
+    if (this.playing) {
+      await this.pause();
+    } else {
+      await this.play();
+    }
+    return this.playing;
+  }
+
+  async skip(): Promise<void> {
+    this.playing = true;
+    await this.transport.skip();
+  }
+
+  async interrupt(trackIdOrUri: string): Promise<void> {
+    if (!trackIdOrUri) return;
+    this.interrupted = true;
+    this.playing = true;
+    const queued = this.transport.queue(trackIdOrUri);
+    if (queued instanceof Promise) {
+      await queued;
+    }
+    await this.transport.skip();
+  }
+
+  async resume(): Promise<void> {
+    if (!this.interrupted) return;
+    this.interrupted = false;
+    this.playing = true;
+    await this.transport.skip();
   }
 }
 
 export const spotify = new SpotifyClient();
+export const spotifyPlayback = new SpotifyPlayback(spotify);

@@ -50,12 +50,6 @@
   animation-delay: -0.35s;
 }
 
-.mq-no-audio {
-  margin-top: 0.5rem;
-  font-size: 1.15rem;
-  color: var(--muted);
-}
-
 .mq-answer-label {
   font-size: 0.9rem;
   font-weight: 800;

@@ -2,6 +2,8 @@ export type RoomPhase = 'LOBBY' | 'GAME_SELECT' | 'PLAYING' | 'ENDED';
 
 export type GameSelectMode = 'CHOOSE' | 'VOTE';
 
+export type SpotifyControlAction = 'play' | 'pause' | 'toggle' | 'skip';
+
 export type RoomCode = string;
 
 export interface PlayerSummary {
@@ -41,6 +43,7 @@ export interface RoomState<THostState = unknown, TPlayerState = unknown> {
   hostState?: THostState;
   /** Game-specific state projected for an individual phone player */
   playerState?: TPlayerState;
+  spotifyPlaying?: boolean;
 }
 
 export interface GameInfo {
@@ -142,6 +145,15 @@ export type ClientMessage =
   | {
       type: 'return_to_lobby';
       payload: { code: string; playerId?: string; hostToken?: string };
+    }
+  | {
+      type: 'spotify_control';
+      payload: {
+        code: string;
+        playerId?: string;
+        hostToken?: string;
+        action: SpotifyControlAction;
+      };
     }
   | {
       type: 'ping';

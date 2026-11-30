@@ -4,6 +4,7 @@ import type {
   PlayerSummary,
   RoomPhase,
   RoomState,
+  SpotifyControlAction,
 } from '../shared/protocol';
 import {
   GameRegistry,
@@ -12,6 +13,7 @@ import {
   type GamePlayer,
 } from './game';
 import { createGameRegistry } from './games';
+import { spotifyPlayback, type SpotifyPlaybackService } from './spotify';
 import { WebhookManager } from './webhooks';
 
 export interface RoomBroadcaster {
@@ -48,6 +50,7 @@ export interface RoomManagerOptions {
   cleanupIntervalMs?: number;
   registry?: GameRegistry;
   webhooks?: WebhookManager;
+  spotify?: SpotifyPlaybackService;
   randomizedNextDelayMs?: number;
 }
 
@@ -67,6 +70,7 @@ export class RoomManager {
   private cleanupTimer?: ReturnType<typeof setInterval>;
   readonly registry: GameRegistry;
   readonly webhooks: WebhookManager;
+  readonly spotify: SpotifyPlaybackService;
 
   constructor(
     private broadcaster: RoomBroadcaster,
@@ -78,6 +82,7 @@ export class RoomManager {
     this.roomTtlMs = options.roomTtlMs ?? 4 * 60 * 60 * 1000;
     this.randomizedNextDelayMs = options.randomizedNextDelayMs ?? 8_000;
     this.webhooks = options.webhooks ?? new WebhookManager();
+    this.spotify = options.spotify ?? spotifyPlayback;
 
     if (options.registry) {
       this.registry = options.registry;
@@ -671,6 +676,7 @@ export class RoomManager {
         p.score = 0;
         p.meta = {};
       }
+      void this.spotify.resume();
     }
 
     room.randomizedMode = false;
@@ -691,6 +697,14 @@ export class RoomManager {
     if (!auth.ok) return auth;
     const { room } = auth;
 
+    if (room.phase === 'PLAYING') {
+      const game = this.getActiveGame(room);
+      if (game?.onEnd && room.gameState !== null) {
+        game.onEnd(this.createGameContext(room), room.gameState);
+      }
+      void this.spotify.resume();
+    }
+
     room.randomizedMode = false;
     this.resetRoomPhase(room, 'LOBBY');
     this.resetPlayers(room);
@@ -698,6 +712,34 @@ export class RoomManager {
     this.broadcastState(room);
     this.emitWebhook('room.lobby', room.code, { gameId: room.gameId });
     return { ok: true };
+  }
+
+  controlSpotify(
+    rawCode: string,
+    actor: { playerId?: string; hostToken?: string },
+    action: SpotifyControlAction
+  ): ActionResult<{ playing: boolean }> {
+    const auth = this.requireAuthorizedRoom(
+      rawCode,
+      actor,
+      'Only a room player or TV host can control music playback.'
+    );
+    if (!auth.ok) return auth;
+    const { room } = auth;
+
+    room.lastActivityAt = Date.now();
+    if (action === 'play') {
+      void this.spotify.play();
+    } else if (action === 'pause') {
+      void this.spotify.pause();
+    } else if (action === 'toggle') {
+      void this.spotify.togglePlay();
+    } else if (action === 'skip') {
+      void this.spotify.skip();
+    }
+
+    this.broadcastState(room);
+    return { ok: true, playing: this.spotify.isPlaying };
   }
 
   private resetPlayers(room: InternalRoom): void {
@@ -768,12 +810,20 @@ export class RoomManager {
         room.phase === 'GAME_SELECT' ? Object.fromEntries(room.gameVotes) : undefined,
       hostState,
       playerState,
+      spotifyPlaying: this.spotify.isPlaying,
     };
   }
 
   disposeRoom(code: string): void {
     const room = this.getRoom(code);
     if (!room) return;
+    if (room.phase === 'PLAYING') {
+      const game = this.getActiveGame(room);
+      if (game?.onEnd && room.gameState !== null) {
+        game.onEnd(this.createGameContext(room), room.gameState);
+      }
+      void this.spotify.resume();
+    }
     this.clearTimers(room);
     this.rooms.delete(room.code);
     this.broadcaster.onRoomDisposed?.(room.code);
@@ -850,6 +900,7 @@ export class RoomManager {
     if (game?.onEnd && room.gameState !== null) {
       game.onEnd(this.createGameContext(room), room.gameState);
     }
+    void this.spotify.resume();
 
     room.phase = 'ENDED';
     room.roundId = crypto.randomUUID();
@@ -974,6 +1025,7 @@ export class RoomManager {
           this.transitionToEnded(room);
         }
       },
+      spotify: this.spotify,
     };
   }
 

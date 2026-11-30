@@ -5,6 +5,7 @@ import { RoomManager, type ActionResult, type InternalRoom, type RoomBroadcaster
 import { verifyWebhookSignature } from './webhooks';
 import { handleGameApi, initGames } from './games';
 import type { GamePlayer } from './game';
+import { resolveSpotifyCallbackUri, spotify } from './spotify';
 
 interface SocketData {
   roomCode?: string;
@@ -190,6 +191,35 @@ async function handleApiRequest(req: Request, url: URL): Promise<Response | null
 
   if (url.pathname === '/api/games' && req.method === 'GET') {
     return Response.json({ games: roomManager.registry.list() });
+  }
+
+  if ((url.pathname === '/spotify' || url.pathname === '/callback') && req.method === 'GET') {
+    if (!spotify.configured) {
+      return Response.json({ error: 'Spotify credentials not configured' }, { status: 500 });
+    }
+    const redirectUri = resolveSpotifyCallbackUri(req, url);
+    if (url.pathname === '/callback') {
+      const oauthError = url.searchParams.get('error');
+      if (oauthError) {
+        return Response.json({ error: oauthError }, { status: 400 });
+      }
+      const code = url.searchParams.get('code');
+      if (code) {
+        try {
+          await spotify.exchangeCode(code, redirectUri);
+          return new Response(null, { status: 302, headers: { Location: '/' } });
+        } catch (err) {
+          return Response.json(
+            { error: err instanceof Error ? err.message : 'Spotify token exchange failed' },
+            { status: 500 }
+          );
+        }
+      }
+    }
+    return new Response(null, {
+      status: 302,
+      headers: { Location: spotify.getAuthorizeUrl(redirectUri) },
+    });
   }
 
   const gameApiResponse = handleGameApi(req, url);
@@ -441,6 +471,27 @@ const server = Bun.serve<SocketData>({
               gameId: asString(payload.gameId),
               config: isRecord(payload.config) ? payload.config : undefined,
             })
+          );
+          return;
+        }
+
+        case 'spotify_control': {
+          const action = payload.action;
+          if (
+            action !== 'play' &&
+            action !== 'pause' &&
+            action !== 'toggle' &&
+            action !== 'skip'
+          ) {
+            sendError(
+              ws,
+              'BAD_PAYLOAD',
+              'spotify_control requires action "play", "pause", "toggle", or "skip".'
+            );
+            return;
+          }
+          withActorCode(ws, payload, 'spotify_control requires "code".', (code, actor) =>
+            roomManager.controlSpotify(code, actor, action)
           );
           return;
         }

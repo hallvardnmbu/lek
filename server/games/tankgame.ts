@@ -1,5 +1,12 @@
 import type { GameContext, GameDefinition } from '../game';
-import { awardCappedScore, connectedOrAllPlayers, shuffle } from './helpers';
+import {
+  awardCappedScore,
+  connectedOrAllPlayers,
+  interruptWithSong,
+  pickRandom,
+  resumeSpotify,
+  shuffle,
+} from './helpers';
 import {
   END_DELAY_MS,
   TANK_COLORS,
@@ -18,6 +25,12 @@ import {
 } from '../../shared/games/tankgame';
 
 export { END_DELAY_MS };
+
+export const TANK_SONGS = [
+  '2A7qdr3UNP9Pxjcxa5Jj53',
+  '6XxVUKOcCY4Z9FKaVcaYRo',
+  '2bw4WgXyXP90hIex7ur58y',
+] as const;
 
 export interface TankGameState {
   phase: TankGamePhase;
@@ -306,6 +319,7 @@ export const tankGame: GameDefinition<TankGameState, TankGameHostView, TankGameP
         lastFiredAt: 0,
       };
     });
+    interruptWithSong(ctx, pickRandom(TANK_SONGS));
     ctx.setTimer(COUNTDOWN_MS);
     return state;
   },
@@ -322,6 +336,7 @@ export const tankGame: GameDefinition<TankGameState, TankGameHostView, TankGameP
       return state;
     }
     if (state.phase === 'ENDING') {
+      resumeSpotify(ctx);
       ctx.endGame();
       return state;
     }
@@ -405,6 +420,10 @@ export const tankGame: GameDefinition<TankGameState, TankGameHostView, TankGameP
     delete state.tanks[playerId];
     checkGameEnd(ctx, state, now);
     return state;
+  },
+
+  onEnd(ctx) {
+    resumeSpotify(ctx);
   },
 
   getHostView(state) {

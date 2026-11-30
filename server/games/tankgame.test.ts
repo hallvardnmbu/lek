@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'bun:test';
 import type { GameContext, GameDefinition } from '../game';
+import { SpotifyPlayback } from '../spotify';
 import {
   END_DELAY_MS,
   type TankGameHostView,
   type TankGamePlayerView,
 } from '../../shared/games/tankgame';
-import { type TankGameState, tankGame } from './tankgame';
+import { TANK_SONGS, type TankGameState, tankGame } from './tankgame';
 
 type FullTankGame = Required<
   GameDefinition<TankGameState, TankGameHostView, TankGamePlayerView>
@@ -23,6 +24,21 @@ function createTestCtx(players: TestPlayer[]) {
   const scores = new Map<string, number>();
   const timers: Array<{ ms: number; showCountdown?: boolean }> = [];
   let ended = false;
+  const spotifyCalls: string[] = [];
+  const spotify = new SpotifyPlayback({
+    play() {
+      spotifyCalls.push('play');
+    },
+    pause() {
+      spotifyCalls.push('pause');
+    },
+    skip() {
+      spotifyCalls.push('skip');
+    },
+    queue(track) {
+      spotifyCalls.push(`queue:${track}`);
+    },
+  });
 
   const toGamePlayers = () =>
     players.map((p) => ({
@@ -53,10 +69,12 @@ function createTestCtx(players: TestPlayer[]) {
     endGame: () => {
       ended = true;
     },
+    spotify,
   };
 
   return {
     ctx,
+    spotifyCalls,
     scoreOf: (id: string) => scores.get(id) ?? 0,
     isEnded: () => ended,
     lastTimer: () => timers[timers.length - 1]?.ms,
@@ -270,6 +288,9 @@ describe('tank battle', () => {
 
     game.onTimerExpired(test.ctx, test.state);
     expect(test.isEnded()).toBe(true);
+    expect(test.spotifyCalls.length).toBe(3);
+    expect(TANK_SONGS.map((id) => `queue:${id}`)).toContain(test.spotifyCalls[0]);
+    expect(test.spotifyCalls.slice(1)).toEqual(['skip', 'skip']);
   });
 
   it('destroys tanks on disconnect, enters ENDING, and ends after delay', () => {
@@ -304,6 +325,9 @@ describe('tank battle', () => {
 
     game.onTimerExpired(test.ctx, test.state);
     expect(test.isEnded()).toBe(true);
+    expect(test.spotifyCalls.length).toBe(3);
+    expect(TANK_SONGS.map((id) => `queue:${id}`)).toContain(test.spotifyCalls[0]);
+    expect(test.spotifyCalls.slice(1)).toEqual(['skip', 'skip']);
   });
 
   it('treats unknown players as spectators in player views', () => {
