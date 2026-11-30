@@ -5,7 +5,7 @@ import { RoomManager, type ActionResult, type InternalRoom, type RoomBroadcaster
 import { verifyWebhookSignature } from './webhooks';
 import { handleGameApi, initGames } from './games';
 import type { GamePlayer } from './game';
-import { resolveSpotifyCallbackUri, spotify } from './spotify';
+import { resolveSpotifyCallbackUri, spotify, spotifyPlayback } from './spotify';
 
 interface SocketData {
   roomCode?: string;
@@ -220,6 +220,33 @@ async function handleApiRequest(req: Request, url: URL): Promise<Response | null
       status: 302,
       headers: { Location: spotify.getAuthorizeUrl(redirectUri) },
     });
+  }
+
+  if (url.pathname === '/api/spotify/token' && req.method === 'GET') {
+    const accessToken = await spotify.getUserAccessToken();
+    return Response.json({ accessToken });
+  }
+
+  if (
+    url.pathname === '/api/spotify/device' &&
+    (req.method === 'POST' || req.method === 'DELETE')
+  ) {
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      body = null;
+    }
+    const deviceId = isRecord(body) ? asString(body.deviceId)?.trim() : undefined;
+    if (req.method === 'POST') {
+      if (!deviceId) {
+        return Response.json({ error: 'Missing "deviceId"' }, { status: 400 });
+      }
+      await spotifyPlayback.transfer(deviceId);
+    } else {
+      spotifyPlayback.clearDevice(deviceId);
+    }
+    return Response.json({ ok: true });
   }
 
   const gameApiResponse = handleGameApi(req, url);

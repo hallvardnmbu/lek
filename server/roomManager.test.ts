@@ -25,6 +25,12 @@ function createMockSpotify() {
     queue(track) {
       calls.push(`queue:${track}`);
     },
+    transfer(deviceId, play) {
+      calls.push(`transfer:${deviceId}:${play ?? true}`);
+    },
+    clearDevice(deviceId) {
+      calls.push(`clear:${deviceId ?? ''}`);
+    },
   };
   return { calls, spotify: new SpotifyPlayback(transport) };
 }
@@ -460,6 +466,10 @@ describe('RoomManager & GameDefinition foundation', () => {
     expect(spotify.isInterrupted).toBe(false);
     expect(calls[2]).toBe('skip');
 
+    void spotify.transfer('tv-device-1');
+    spotify.clearDevice('tv-device-1');
+    expect(calls.slice(3)).toEqual(['transfer:tv-device-1:true', 'clear:tv-device-1']);
+
     manager.disposeRoom(room.code);
   });
 
@@ -479,6 +489,7 @@ describe('RoomManager & GameDefinition foundation', () => {
     expect(authUrl.searchParams.get('response_type')).toBe('code');
     expect(authUrl.searchParams.get('redirect_uri')).toBe('https://party.apati.no/callback');
     expect(authUrl.searchParams.get('scope')).toContain('user-modify-playback-state');
+    expect(authUrl.searchParams.get('scope')).toContain('streaming');
   });
 });
 

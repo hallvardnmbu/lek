@@ -3,6 +3,7 @@ import { TvExitModal } from '../components/tv/TvExitModal';
 import { TvStage } from '../components/tv/TvStage';
 import { createDpadNav } from '../lib/dpad';
 import { playJoinPling } from '../lib/sfx';
+import { activateSpotifyPlayer, initSpotifyPlayer } from '../lib/spotify';
 import { exitTizenApp, initTizenTv, reloadApp } from '../lib/tizen';
 import { createGameSocket, loadHostToken, saveHostToken } from '../lib/ws';
 
@@ -34,6 +35,7 @@ export function TvHost() {
 
   onSettled(() => {
     initTizenTv();
+    return initSpotifyPlayer();
   });
 
   createDpadNav(() => canvasRef, {
@@ -74,6 +76,7 @@ export function TvHost() {
   const controlSpotify = (action: 'toggle' | 'skip') => {
     const s = state();
     if (!s) return;
+    activateSpotifyPlayer();
     socket.send({
       type: 'spotify_control',
       payload: { code: s.code, hostToken: hostToken(), action },

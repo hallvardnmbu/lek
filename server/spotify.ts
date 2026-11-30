@@ -4,7 +4,8 @@ import { dirname, resolve } from 'path';
 const AUTHORIZE_URL = 'https://accounts.spotify.com/authorize';
 const TOKEN_URL = 'https://accounts.spotify.com/api/token';
 const API_URL = 'https://api.spotify.com/v1';
-const PLAYER_SCOPES = 'user-modify-playback-state user-read-playback-state';
+const PLAYER_SCOPES =
+  'streaming user-read-email user-read-private user-modify-playback-state user-read-playback-state';
 const AUTH_CACHE_PATH = resolve(import.meta.dir, './data/spotify-auth.json');
 const PLAYLIST_PAGE_LIMIT = 100;
 const TOKEN_REFRESH_MARGIN_MS = 60_000;
@@ -21,6 +22,8 @@ export interface SpotifyPlayerTransport {
   pause(): void | Promise<void>;
   skip(): void | Promise<void>;
   queue(trackIdOrUri: string): void | Promise<void>;
+  transfer?(deviceId: string, play?: boolean): void | Promise<void>;
+  clearDevice?(deviceId?: string): void;
 }
 
 export interface SpotifyPlaybackService {
@@ -32,6 +35,8 @@ export interface SpotifyPlaybackService {
   skip(): Promise<void>;
   interrupt(trackIdOrUri: string): Promise<void>;
   resume(): Promise<void>;
+  transfer(deviceId: string): Promise<void>;
+  clearDevice(deviceId?: string): void;
 }
 
 interface SpotifyApiTrack {
@@ -77,6 +82,7 @@ export class SpotifyClient implements SpotifyPlayerTransport {
   private userTokenExpiresAt = 0;
   private refreshToken: string | null;
   private loadedCachedAuth = false;
+  private deviceId: string | null = null;
 
   constructor(
     private readonly clientId: string | undefined = process.env.SPOTIFY_CLIENT_ID,
@@ -89,6 +95,31 @@ export class SpotifyClient implements SpotifyPlayerTransport {
 
   get configured(): boolean {
     return Boolean(this.clientId && this.clientSecret);
+  }
+
+  get activeDeviceId(): string | null {
+    return this.deviceId;
+  }
+
+  clearDevice(deviceId?: string): void {
+    if (!deviceId || this.deviceId === deviceId) {
+      this.deviceId = null;
+    }
+  }
+
+  async getUserAccessToken(): Promise<string | null> {
+    if (!this.configured) return null;
+    if (this.userToken && Date.now() < this.userTokenExpiresAt) return this.userToken;
+    if (!this.refreshToken && !this.loadedCachedAuth) {
+      this.loadedCachedAuth = true;
+      this.refreshToken = await this.loadRefreshToken();
+    }
+    if (!this.refreshToken) return null;
+    try {
+      return await this.refreshUserToken();
+    } catch {
+      return null;
+    }
   }
 
   getAuthorizeUrl(redirectUri: string): string {
@@ -165,10 +196,37 @@ export class SpotifyClient implements SpotifyPlayerTransport {
     await this.playerCommand(`${API_URL}/me/player/queue?uri=${uri}`, 'POST');
   }
 
-  private async playerCommand(url: string, method: 'POST' | 'PUT'): Promise<void> {
+  async transfer(deviceId: string, play = true): Promise<void> {
+    this.deviceId = deviceId;
+    await this.playerCommand(`${API_URL}/me/player`, 'PUT', {
+      device_ids: [deviceId],
+      play,
+    });
+  }
+
+  private withDevice(url: string): string {
+    if (!this.deviceId) return url;
+    const sep = url.includes('?') ? '&' : '?';
+    return `${url}${sep}device_id=${encodeURIComponent(this.deviceId)}`;
+  }
+
+  private async playerCommand(url: string, method: 'POST' | 'PUT', body?: unknown): Promise<void> {
     if (!this.configured) return;
+    const init: RequestInit =
+      body === undefined
+        ? { method }
+        : {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          };
     try {
-      await this.userAuthedFetch(url, { method });
+      const targetUrl = body === undefined ? this.withDevice(url) : url;
+      const res = await this.userAuthedFetch(targetUrl, init);
+      if (res.status === 404 && body === undefined && this.deviceId) {
+        this.deviceId = null;
+        await this.userAuthedFetch(url, init);
+      }
     } catch {
       return;
     }
@@ -216,15 +274,7 @@ export class SpotifyClient implements SpotifyPlayerTransport {
   }
 
   private async ensureUserToken(): Promise<string> {
-    if (this.userToken && Date.now() < this.userTokenExpiresAt) return this.userToken;
-    if (!this.refreshToken && !this.loadedCachedAuth) {
-      this.loadedCachedAuth = true;
-      this.refreshToken = await this.loadRefreshToken();
-    }
-    if (this.refreshToken) {
-      return this.refreshUserToken();
-    }
-    return this.ensureToken();
+    return (await this.getUserAccessToken()) ?? this.ensureToken();
   }
 
   private async refreshUserToken(): Promise<string> {
@@ -346,6 +396,15 @@ export class SpotifyPlayback implements SpotifyPlaybackService {
     this.interrupted = false;
     this.playing = true;
     await this.transport.skip();
+  }
+
+  async transfer(deviceId: string): Promise<void> {
+    if (!deviceId) return;
+    await this.transport.transfer?.(deviceId, this.playing);
+  }
+
+  clearDevice(deviceId?: string): void {
+    this.transport.clearDevice?.(deviceId);
   }
 }
 
