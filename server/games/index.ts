@@ -9,6 +9,7 @@ import { priceGuessGame } from './priceguess';
 import { quizGame } from './quiz';
 import { rouletteGame } from './roulette';
 import { tankGame } from './tankgame';
+import { ticTacToeGame } from './tictactoe';
 import { wikiraceGame } from './wikirace';
 
 export function createGameRegistry(): GameRegistry {
@@ -23,6 +24,7 @@ export function createGameRegistry(): GameRegistry {
   registry.register(geoGuessGame);
   registry.register(priceGuessGame);
   registry.register(quizGame);
+  registry.register(ticTacToeGame);
   return registry;
 }
 

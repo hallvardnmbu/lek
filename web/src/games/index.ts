@@ -8,6 +8,7 @@ import { quizGameUi } from './quiz';
 import { registerGameUi } from './registry';
 import { rouletteGameUi } from './roulette';
 import { tankGameUi } from './tankgame';
+import { ticTacToeGameUi } from './tictactoe';
 import { wikiraceGameUi } from './wikirace';
 
 registerGameUi(drawGameUi);
@@ -20,5 +21,6 @@ registerGameUi(wikiraceGameUi);
 registerGameUi(geoGuessGameUi);
 registerGameUi(priceGuessGameUi);
 registerGameUi(quizGameUi);
+registerGameUi(ticTacToeGameUi);
 
 export { getGameUi, registerGameUi } from './registry';
