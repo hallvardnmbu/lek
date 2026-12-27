@@ -124,8 +124,9 @@ function PriceGuessMobileView(props: MobileGameViewProps<PriceGuessPlayerView>) 
   const view = () => props.state.playerState;
   const [draft, setDraft] = createSignal('');
 
+  const round = createMemo(() => view()?.round);
   createEffect(
-    () => view()?.round,
+    round,
     () => {
       setDraft('');
     }

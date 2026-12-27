@@ -118,8 +118,9 @@ function GeoGuessMobileView(props: MobileGameViewProps<GeoGuessPlayerView>) {
   const view = () => props.state.playerState;
   const [draftPin, setDraftPin] = createSignal<GeoPoint | null>(null);
 
+  const round = createMemo(() => view()?.round);
   createEffect(
-    () => view()?.round,
+    round,
     () => {
       setDraftPin(null);
     }

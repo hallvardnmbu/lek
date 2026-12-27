@@ -40,6 +40,7 @@ export function TvHost() {
 
   createDpadNav(() => canvasRef, {
     onReturn: () => setShowExitModal((prev) => !prev),
+    getFocusKey: () => state()?.phase,
   });
 
   createEffect(
@@ -64,8 +65,9 @@ export function TvHost() {
     }
   );
 
+  const spotifyVolume = createMemo(() => state()?.spotifyVolume);
   createEffect(
-    () => state()?.spotifyVolume,
+    spotifyVolume,
     (vol) => {
       if (typeof vol === 'number') {
         setSpotifyPlayerVolume(vol);

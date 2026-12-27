@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'bun:test';
-import type { GameContext, GameDefinition } from '../game';
+import { describe, expect, it, jest } from 'bun:test';
+import { GameRegistry, type GameContext, type GameDefinition } from '../game';
+import { RoomManager } from '../roomManager';
 import { SpotifyPlayback } from '../spotify';
 import {
   END_DELAY_MS,
@@ -365,5 +366,37 @@ describe('tank battle', () => {
     tick(test.ctx, test.state);
     expect(test.lastTimer()).toBeGreaterThan(100_000);
     expect(test.lastTimerCall()?.showCountdown).toBe(false);
+  });
+
+  it('finishes the battle and lets the host start another game', () => {
+    jest.useFakeTimers();
+    const registry = new GameRegistry();
+    registry.register(tankGame);
+    const { ctx } = createTestCtx([]);
+    const manager = new RoomManager(
+      { sendToHost() {}, sendToPlayer() {}, broadcastAll() {} },
+      { registry, spotify: ctx.spotify, enableTickInterval: false, roomTtlMs: 0 }
+    );
+    const { room, hostToken } = manager.createRoom();
+    try {
+      const p1 = manager.joinRoom(room.code, 'Alice');
+      const p2 = manager.joinRoom(room.code, 'Bob');
+      if (!p1.ok || !p2.ok) throw new Error('Failed to join players');
+      expect(manager.startGame(room.code, { hostToken }, { gameId: tankGame.id }).ok).toBe(true);
+      jest.advanceTimersByTime(3000);
+      expect((room.gameState as TankGameState).phase).toBe('PLAYING');
+      manager.markPlayerDisconnected(room.code, p2.player.id);
+      expect((room.gameState as TankGameState).phase).toBe('ENDING');
+      jest.advanceTimersByTime(END_DELAY_MS);
+      expect(room.phase).toBe('ENDED');
+      expect(manager.openGameSelector(room.code, { hostToken }).ok).toBe(true);
+      expect(room.phase).toBe('GAME_SELECT');
+      expect(manager.reconnectPlayer(room.code, p2.player.id).ok).toBe(true);
+      expect(manager.startGame(room.code, { hostToken }, { gameId: tankGame.id }).ok).toBe(true);
+      expect((room.gameState as TankGameState).phase).toBe('COUNTDOWN');
+    } finally {
+      manager.disposeRoom(room.code);
+      jest.useRealTimers();
+    }
   });
 });

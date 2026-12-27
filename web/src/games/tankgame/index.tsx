@@ -285,11 +285,12 @@ function TankGameTvView(props: TvGameViewProps<TankGameHostView>) {
     }
   }
 
+  const animationActive = createMemo(() => {
+    const phase = view()?.phase;
+    return phase === 'PLAYING' || phase === 'ENDING';
+  });
   createEffect(
-    () => {
-      const phase = view()?.phase;
-      return phase === 'PLAYING' || phase === 'ENDING';
-    },
+    animationActive,
     (active) => {
       if (!active) {
         lastFrameTs = 0;
@@ -300,7 +301,7 @@ function TankGameTvView(props: TvGameViewProps<TankGameHostView>) {
         draw(ts);
         frame = requestAnimationFrame(loop);
       });
-      onCleanup(() => cancelAnimationFrame(frame));
+      return () => cancelAnimationFrame(frame);
     }
   );
 
@@ -515,6 +516,7 @@ function TankGameMobileView(props: MobileGameViewProps<TankGamePlayerView>) {
             onPointerMove={onStickMove}
             onPointerUp={onStickUp}
             onPointerCancel={onStickUp}
+            onLostPointerCapture={onStickUp}
           >
             <div class="tk-stick-knob" style={knobStyle()} />
           </div>

@@ -16,7 +16,7 @@ export function TvEnded(props: TvEndedProps) {
   );
 
   return (
-    <div class="tv-phase-center">
+    <div class={`tv-phase-center tv-ended${props.state.players.length > 4 ? ' tv-ended-many' : ''}`}>
       <Show when={props.state.randomizedMode}>
         <p class="eyebrow">NEXT GAME SOON</p>
       </Show>

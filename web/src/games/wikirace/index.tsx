@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
 import {
   STEP_ANIM_MS,
   type WikiRaceHostView,
@@ -43,34 +43,26 @@ function WikiRaceTvView(props: TvGameViewProps<WikiRaceHostView>) {
   const host = () => props.state.hostState;
   const [visibleSteps, setVisibleSteps] = createSignal(1);
 
-  createEffect(
-    () => ({
-      phase: host()?.phase,
-      total: host()?.winnerPath.length ?? 0,
-    }),
-    (info) => {
-      if (info.phase !== 'RESULTS' || info.total === 0) {
-        setVisibleSteps(1);
-        return;
-      }
-
-      setVisibleSteps(1);
-      if (info.total <= 1) return;
-
-      const timer = setInterval(() => {
-        setVisibleSteps((prev) => {
-          const next = prev + 1;
-          if (next >= info.total) {
-            clearInterval(timer);
-            return info.total;
-          }
-          return next;
-        });
-      }, STEP_ANIM_MS);
-
-      onCleanup(() => clearInterval(timer));
-    }
+  const resultSteps = createMemo(() =>
+    host()?.phase === 'RESULTS' ? (host()?.winnerPath.length ?? 0) : 0
   );
+  createEffect(resultSteps, (total) => {
+    setVisibleSteps(1);
+    if (total <= 1) return;
+
+    const timer = setInterval(() => {
+      setVisibleSteps((prev) => {
+        const next = prev + 1;
+        if (next >= total) {
+          clearInterval(timer);
+          return total;
+        }
+        return next;
+      });
+    }, STEP_ANIM_MS);
+
+    return () => clearInterval(timer);
+  });
 
   const revealedPath = createMemo(() => (host()?.winnerPath ?? []).slice(0, visibleSteps()));
 
@@ -145,19 +137,15 @@ function WikiRaceTvView(props: TvGameViewProps<WikiRaceHostView>) {
 
 function WikiRaceMobileView(props: MobileGameViewProps<WikiRacePlayerView>) {
   const view = () => props.state.playerState;
+  const articleTitle = createMemo(() => view()?.currentTitle);
+  const hops = createMemo(() => view()?.hops ?? 0);
+  const articleHtml = createMemo(() => view()?.articleHtml ?? '');
   let articleRef: HTMLDivElement | undefined;
 
-  const scrollArticleToTop = () => {
-    if (articleRef) {
-      articleRef.scrollTop = 0;
-    }
-  };
-
   createEffect(
-    () => view()?.currentTitle,
-    (title) => {
-      if (!title) return;
-      scrollArticleToTop();
+    () => [articleTitle(), hops()] as const,
+    () => {
+      if (articleRef) articleRef.scrollTop = 0;
     }
   );
 
@@ -171,14 +159,12 @@ function WikiRaceMobileView(props: MobileGameViewProps<WikiRacePlayerView>) {
 
     const title = anchor.getAttribute('data-wiki-title');
     if (title) {
-      scrollArticleToTop();
       props.sendAction({ type: 'navigate', payload: { title } });
     }
   };
 
   const handleBackClick = () => {
     if (view()?.loading) return;
-    scrollArticleToTop();
     props.sendAction({ type: 'back' });
   };
 
@@ -213,7 +199,7 @@ function WikiRaceMobileView(props: MobileGameViewProps<WikiRacePlayerView>) {
           Target: <span>{view()?.targetTitle}</span>
         </div>
 
-        <span class="wr-bar-hops">{view()?.hops ?? 0} hops</span>
+        <span class="wr-bar-hops">{hops()} hops</span>
       </div>
 
       <Show when={view()?.error}>
@@ -266,7 +252,7 @@ function WikiRaceMobileView(props: MobileGameViewProps<WikiRacePlayerView>) {
 
       <Show when={view()?.phase === 'RACING'}>
         <div class="wr-article-header">
-          <h1 class="wr-article-title">{view()?.currentTitle}</h1>
+          <h1 class="wr-article-title">{articleTitle()}</h1>
           <Show when={view()?.loadingTitle || view()?.loading}>
             <span class="wr-loading-pill">
               {view()?.loadingTitle ? `Loading ${view()?.loadingTitle}...` : 'Loading...'}
@@ -277,7 +263,7 @@ function WikiRaceMobileView(props: MobileGameViewProps<WikiRacePlayerView>) {
         <div
           ref={(el) => (articleRef = el)}
           class={`wr-article-body ${view()?.loading ? 'is-loading' : ''}`}
-          innerHTML={view()?.articleHtml ?? ''}
+          innerHTML={articleHtml()}
           onClick={handleArticleClick}
         />
       </Show>

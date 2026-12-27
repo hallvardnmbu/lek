@@ -73,7 +73,7 @@
 .wr-mobile-wrap {
   flex: 1;
   min-height: 0;
-  height: 100%;
+  min-width: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -81,7 +81,7 @@
 }
 
 .debug-phone-body .wr-mobile-wrap {
-  max-height: 460px;
+  height: 460px;
 }
 
 .wr-mobile-bar {
@@ -170,6 +170,7 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  touch-action: pan-y;
   overscroll-behavior: contain;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -182,7 +183,6 @@
 
 .wr-article-body.is-loading {
   opacity: 0.55;
-  pointer-events: none;
 }
 
 .wr-article-body .wr-link {

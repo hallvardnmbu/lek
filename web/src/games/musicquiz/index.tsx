@@ -134,14 +134,10 @@ function MusicQuizMobileView(props: MobileGameViewProps<MusicQuizPlayerView>) {
     setQuery('');
   };
 
-  createEffect(
-    () => ({ phase: view()?.phase, myGuessSongId: view()?.myGuessSongId }),
-    (deps) => {
-      if (deps.phase === 'GUESSING' && !deps.myGuessSongId) {
-        searchInput?.focus();
-      }
-    }
-  );
+  const canGuess = createMemo(() => view()?.phase === 'GUESSING' && !view()?.myGuessSongId);
+  createEffect(canGuess, (active) => {
+    if (active) searchInput?.focus();
+  });
 
   const phaseLabel = createMemo(() => {
     const phase = view()?.phase;
