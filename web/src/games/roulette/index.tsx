@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createSignal, onCleanup } from 'solid-js';
+import { For, Show, createEffect, createSignal } from 'solid-js';
 import {
   buildStepOffsetsMs,
   type RouletteHostView,
@@ -44,9 +44,9 @@ function createActivePlayerId(getSpin: () => RouletteSpinSchedule | null): () =>
     };
 
     tick();
-    onCleanup(() => {
+    return () => {
       if (timer !== undefined) clearTimeout(timer);
-    });
+    };
   });
 
   return activeId;

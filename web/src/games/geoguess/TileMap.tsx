@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
 import type { GeoPoint } from '../../../../shared/games/geoguess';
 
 export interface MapMarker {
@@ -145,7 +145,7 @@ export function TileMap(props: TileMapProps) {
       updateSize(el);
       const observer = new ResizeObserver(() => updateSize(el));
       observer.observe(el);
-      onCleanup(() => observer.disconnect());
+      return () => observer.disconnect();
     }
   );
 

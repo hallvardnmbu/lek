@@ -1057,6 +1057,57 @@ button {
   margin-left: 0.25rem;
 }
 
+.tv-ended > .eyebrow,
+.tv-ended > .tv-hero-title,
+.tv-ended > .tv-action-bar {
+  flex-shrink: 0;
+}
+
+.tv-ended > .podium-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin-top: 0.75rem;
+}
+
+.tv-ended > .tv-action-bar {
+  margin-top: 1rem;
+  flex-wrap: wrap;
+}
+
+.tv-ended-many > .podium-list {
+  max-width: 1400px;
+  gap: 0.5rem;
+}
+
+.tv-ended-many .podium-row {
+  height: 3.2rem;
+  padding: 0 0.75rem;
+  gap: 0.5rem;
+}
+
+.tv-ended-many .podium-arm {
+  width: 2.5rem;
+}
+
+.tv-ended-many .rank-num,
+.tv-ended-many .podium-row.rank-1 .rank-num,
+.tv-ended-many .podium-score-num,
+.tv-ended-many .podium-row.rank-1 .podium-score-num {
+  font-size: 1.35rem;
+}
+
+.tv-ended-many .podium-name,
+.tv-ended-many .podium-row.rank-1 .podium-name {
+  font-size: 1.2rem;
+}
+
+@media (min-width: 960px) {
+  .tv-ended-many > .podium-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @keyframes podium-enter {
   from {
     opacity: 0;

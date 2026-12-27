@@ -163,6 +163,11 @@ describe('Wikipedia Race game', () => {
 
     await flushMicrotasks();
     expect(state.phase).toBe('RACING');
+    const revision = (id: string) => {
+      const view = game.getPlayerView(state, id, ctx);
+      return [view.currentTitle, view.hops, view.articleHtml];
+    };
+    const initialOther = revision('p2');
 
     state = game.onPlayerAction(ctx, state, 'p1', {
       type: 'navigate',
@@ -190,12 +195,15 @@ describe('Wikipedia Race game', () => {
     state = game.onPlayerAction(ctx, state, 'p1', { type: 'back' })!;
     expect(game.getPlayerView(state, 'p1', ctx).currentTitle).toBe('Hub');
     expect(game.getPlayerView(state, 'p1', ctx).hops).toBe(3);
+    expect(revision('p2')).toEqual(initialOther);
+    const firstRacer = revision('p1');
 
     state = game.onPlayerAction(ctx, state, 'p2', {
       type: 'navigate',
       payload: { title: 'Hub' },
     })!;
     expect(game.getPlayerView(state, 'p2', ctx).hops).toBe(1);
+    expect(revision('p1')).toEqual(firstRacer);
 
     state = game.onPlayerAction(ctx, state, 'p1', {
       type: 'navigate',

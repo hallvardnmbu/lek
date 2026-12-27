@@ -16,6 +16,7 @@ export interface DpadBox {
 
 export interface DpadNavOptions {
   onReturn?: () => void;
+  getFocusKey?: () => unknown;
 }
 
 interface MeasuredItem<T> {
@@ -25,6 +26,13 @@ interface MeasuredItem<T> {
   top: number;
   bottom: number;
 }
+
+const KEY_CODE_TO_DIRECTION: Record<number, DpadDirection | undefined> = {
+  37: 'left',
+  38: 'up',
+  39: 'right',
+  40: 'down',
+};
 
 const KEY_TO_DIRECTION: Record<string, DpadDirection | undefined> = {
   ArrowUp: 'up',
@@ -154,13 +162,18 @@ export function createDpadNav(
   options: DpadNavOptions = {}
 ): void {
   let activeEl: HTMLElement | null = null;
+  let focusKey: unknown;
 
   const getFocusables = (): HTMLElement[] => {
     const root = getContainer();
     if (!root) return [];
     const modal = root.querySelector<HTMLElement>('.modal-backdrop');
     const scope = modal ?? root;
-    return Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+    return Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter((el) => {
+      if (el.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
+      const rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility === 'visible';
+    });
   };
 
   const applyFocus = (next: HTMLElement | null) => {
@@ -174,14 +187,20 @@ export function createDpadNav(
     }
   };
 
+  const defaultFocus = (items: HTMLElement[]) =>
+    items.find((el) => !el.closest('.tv-header')) ?? items[0] ?? null;
+
   const syncFocus = () => {
     const items = getFocusables();
+    const key = options.getFocusKey?.();
+    const changed = key !== focusKey;
+    focusKey = key;
     if (items.length === 0) {
       applyFocus(null);
       return;
     }
-    if (!activeEl || !items.includes(activeEl)) {
-      applyFocus(items[0]);
+    if (changed || !activeEl || !items.includes(activeEl)) {
+      applyFocus(defaultFocus(items));
     }
   };
 
@@ -197,16 +216,16 @@ export function createDpadNav(
       const items = getFocusables();
       if (items.length === 0) return;
 
-      const direction = KEY_TO_DIRECTION[e.key];
+      const direction = KEY_TO_DIRECTION[e.key] ?? KEY_CODE_TO_DIRECTION[e.keyCode];
       if (direction) {
         e.preventDefault();
         const next = moveDpadFocus(items, activeEl, direction, (el) =>
           el.getBoundingClientRect()
         );
         applyFocus(next);
-      } else if (e.key === 'Enter') {
+      } else if (e.key === 'Enter' || e.keyCode === 13) {
         e.preventDefault();
-        const target = activeEl && items.includes(activeEl) ? activeEl : items[0];
+        const target = activeEl && items.includes(activeEl) ? activeEl : defaultFocus(items);
         target?.click();
       }
     };
@@ -221,7 +240,7 @@ export function createDpadNav(
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ['disabled', 'class'],
+        attributeFilter: ['disabled', 'class', 'hidden', 'inert', 'aria-hidden'],
       });
     }
 
