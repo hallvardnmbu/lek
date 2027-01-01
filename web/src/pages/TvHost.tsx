@@ -115,6 +115,9 @@ export function TvHost() {
         <header class="tv-header">
           <div class="tv-brand">
             <span class="brand">Party</span>
+            <button class="btn" onClick={() => window.location.assign('/music/soundcloud')}>
+              Music · SoundCloud
+            </button>
             <Show when={!socket.connected()}>
               <span class="conn-pill">Reconnecting</span>
             </Show>

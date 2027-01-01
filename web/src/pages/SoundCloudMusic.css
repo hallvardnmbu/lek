@@ -1,0 +1,42 @@
+.soundcloud-music {
+  width: min(calc(100% - 2rem), 58rem);
+  margin: 0 auto;
+  padding: 2rem 0;
+  display: grid;
+  gap: 1rem;
+}
+
+.soundcloud-music form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.soundcloud-music-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+.soundcloud-music input {
+  flex: 1;
+  min-width: 12rem;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.7rem;
+}
+
+.soundcloud-music input:focus,
+.soundcloud-music input.dpad-focused {
+  outline: 3px solid var(--accent);
+}
+
+.soundcloud-music-widget iframe {
+  display: block;
+  width: 100%;
+  height: 340px;
+  border: 0;
+}

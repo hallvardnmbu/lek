@@ -4,6 +4,7 @@ import { DebugPage } from './debug/DebugPage';
 import { Home } from './pages/Home';
 import { MobilePlay } from './pages/MobilePlay';
 import { TvHost } from './pages/TvHost';
+import { SoundCloudMusic } from './pages/SoundCloudMusic';
 import './styles.css';
 
 function App() {
@@ -22,6 +23,9 @@ function App() {
 
   return (
     <Switch fallback={<Home />}>
+      <Match when={pathname() === '/music/soundcloud'}>
+        <SoundCloudMusic />
+      </Match>
       <Match when={pathname().startsWith('/tv')}>
         <TvHost />
       </Match>
