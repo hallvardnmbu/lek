@@ -48,7 +48,7 @@ export function MobilePlay(props: MobilePlayProps) {
       if (saved && (!props.initialCode || props.initialCode.toUpperCase() === saved.code)) {
         send({
           type: 'reconnect',
-          payload: { code: saved.code, playerId: saved.playerId },
+          payload: { code: saved.code, playerId: saved.playerId, playerToken: saved.playerToken },
         });
       }
     },
@@ -59,6 +59,7 @@ export function MobilePlay(props: MobilePlayProps) {
         savePlayerSession({
           code: msg.payload.code,
           playerId: msg.payload.playerId,
+          playerToken: msg.payload.playerToken,
           name: msg.payload.name,
         });
       } else if (msg.type === 'left') {
@@ -100,7 +101,6 @@ export function MobilePlay(props: MobilePlayProps) {
       payload: {
         code: codeInput().trim().toUpperCase(),
         name: nameInput().trim(),
-        playerId: playerId() ?? undefined,
       },
     });
   };

@@ -15,6 +15,7 @@ import {
 import { createGameRegistry } from './games';
 import { spotifyPlayback, type SpotifyPlaybackService } from './spotify';
 import { WebhookManager } from './webhooks';
+import { generateCode, tokenEqual, MAX_ROOMS } from './security';
 
 export interface RoomBroadcaster {
   sendToHost(roomCode: string, message: unknown): void;
@@ -34,6 +35,7 @@ export interface InternalRoom {
   phaseEndsAt: number | null;
   lastActivityAt: number;
   players: Map<string, GamePlayer>;
+  playerTokens: Map<string, string>;
   seats: Map<string, number>;
   gameSelectMode: GameSelectMode;
   randomizedMode: boolean;
@@ -51,6 +53,8 @@ export interface RoomManagerOptions {
   registry?: GameRegistry;
   webhooks?: WebhookManager;
   spotify?: SpotifyPlaybackService;
+  spotifyEnabled?: boolean;
+  maxRooms?: number;
   randomizedNextDelayMs?: number;
 }
 
@@ -59,6 +63,8 @@ export type ActionResult<T = Record<never, never>> =
   | { ok: false; code: string; message: string };
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+export class RoomCapacityError extends Error {}
 
 export class RoomManager {
   private rooms = new Map<string, InternalRoom>();
@@ -71,6 +77,8 @@ export class RoomManager {
   readonly registry: GameRegistry;
   readonly webhooks: WebhookManager;
   readonly spotify: SpotifyPlaybackService;
+  private readonly spotifyEnabled: boolean;
+  private readonly maxRooms: number;
 
   constructor(
     private broadcaster: RoomBroadcaster,
@@ -83,6 +91,8 @@ export class RoomManager {
     this.randomizedNextDelayMs = options.randomizedNextDelayMs ?? 8_000;
     this.webhooks = options.webhooks ?? new WebhookManager();
     this.spotify = options.spotify ?? spotifyPlayback;
+    this.spotifyEnabled = options.spotifyEnabled ?? true;
+    this.maxRooms = options.maxRooms ?? MAX_ROOMS;
 
     if (options.registry) {
       this.registry = options.registry;
@@ -105,13 +115,15 @@ export class RoomManager {
   ): { room: InternalRoom; hostToken: string; reused: boolean } {
     if (existingHostToken) {
       for (const room of this.rooms.values()) {
-        if (room.hostToken === existingHostToken) {
+        if (tokenEqual(existingHostToken, room.hostToken)) {
           room.lastActivityAt = Date.now();
           return { room, hostToken: existingHostToken, reused: true };
         }
       }
     }
 
+    this.pruneIdleRooms();
+    if (this.rooms.size >= this.maxRooms) throw new RoomCapacityError('Room capacity reached. Try again later.');
     const code = this.generateRoomCode();
     const hostToken = crypto.randomUUID();
     const gameId =
@@ -130,6 +142,7 @@ export class RoomManager {
       phaseEndsAt: null,
       lastActivityAt: Date.now(),
       players: new Map(),
+      playerTokens: new Map(),
       seats: new Map(),
       gameSelectMode: 'CHOOSE',
       randomizedMode: false,
@@ -148,14 +161,13 @@ export class RoomManager {
   isValidHostToken(code: string, token: string | null | undefined): boolean {
     if (!token) return false;
     const room = this.getRoom(code);
-    return Boolean(room && room.hostToken === token);
+    return Boolean(room && tokenEqual(token, room.hostToken));
   }
 
   joinRoom(
     rawCode: string,
-    rawName: string,
-    existingPlayerId?: string
-  ): ActionResult<{ room: InternalRoom; player: GamePlayer }> {
+    rawName: string
+  ): ActionResult<{ room: InternalRoom; player: GamePlayer; playerToken: string }> {
     const code = rawCode.trim().toUpperCase();
     const name = rawName.trim().slice(0, 16);
 
@@ -166,13 +178,6 @@ export class RoomManager {
 
     if (!name) {
       return { ok: false, code: 'INVALID_NAME', message: 'Please enter a player name.' };
-    }
-
-    if (existingPlayerId && room.players.has(existingPlayerId)) {
-      const existing = room.players.get(existingPlayerId)!;
-      existing.name = name;
-      this.handlePlayerReconnect(room, existing);
-      return { ok: true, room, player: existing };
     }
 
     const { maxPlayers } = this.getLimits(room);
@@ -195,7 +200,8 @@ export class RoomManager {
       };
     }
 
-    const playerId = existingPlayerId || crypto.randomUUID();
+    const playerId = crypto.randomUUID();
+    const playerToken = crypto.randomUUID();
     const player: GamePlayer = {
       id: playerId,
       name,
@@ -206,6 +212,7 @@ export class RoomManager {
     };
 
     room.players.set(playerId, player);
+    room.playerTokens.set(playerId, playerToken);
     room.seats.set(playerId, this.nextFreeSeat(room));
     room.lastActivityAt = Date.now();
 
@@ -220,25 +227,27 @@ export class RoomManager {
       playerId: player.id,
       name: player.name,
     });
-    return { ok: true, room, player };
+    return { ok: true, room, player, playerToken };
   }
 
   reconnectPlayer(
     rawCode: string,
-    playerId: string
-  ): ActionResult<{ room: InternalRoom; player: GamePlayer }> {
+    playerId: string,
+    playerToken: string
+  ): ActionResult<{ room: InternalRoom; player: GamePlayer; playerToken: string }> {
     const code = rawCode.trim().toUpperCase();
     const room = this.rooms.get(code);
     if (!room) {
       return { ok: false, code: 'ROOM_NOT_FOUND', message: `Room "${code}" no longer exists.` };
     }
     const player = room.players.get(playerId);
-    if (!player) {
+    const expectedToken = room.playerTokens.get(playerId);
+    if (!player || !expectedToken || !tokenEqual(playerToken, expectedToken)) {
       return { ok: false, code: 'PLAYER_NOT_FOUND', message: 'Session expired. Please rejoin the room.' };
     }
 
     this.handlePlayerReconnect(room, player);
-    return { ok: true, room, player };
+    return { ok: true, room, player, playerToken };
   }
 
   leaveRoom(rawCode: string, playerId: string): ActionResult {
@@ -259,6 +268,7 @@ export class RoomManager {
 
     room.lastActivityAt = Date.now();
     room.players.delete(playerId);
+    room.playerTokens.delete(playerId);
     room.seats.delete(playerId);
     room.gameVotes.delete(playerId);
 
@@ -720,6 +730,7 @@ export class RoomManager {
     action: SpotifyControlAction,
     volume?: number
   ): ActionResult<{ playing: boolean; volume: number }> {
+    if (!this.spotifyEnabled) return { ok: false, code: 'UNAVAILABLE', message: 'Legacy Spotify is disabled.' };
     const auth = this.requireAuthorizedRoom(
       rawCode,
       actor,
@@ -825,8 +836,8 @@ export class RoomManager {
         room.phase === 'GAME_SELECT' ? Object.fromEntries(room.gameVotes) : undefined,
       hostState,
       playerState,
-      spotifyPlaying: this.spotify.isPlaying,
-      spotifyVolume: this.spotify.volume,
+      spotifyPlaying: this.spotifyEnabled ? this.spotify.isPlaying : undefined,
+      spotifyVolume: this.spotifyEnabled ? this.spotify.volume : undefined,
     };
   }
 
@@ -1004,7 +1015,7 @@ export class RoomManager {
         room.phaseEndsAt = null;
       },
       dispatch: (fn) => {
-        if (room.phase !== 'PLAYING' || room.roundId !== boundRoundId || room.gameState === null) {
+        if (this.rooms.get(room.code) !== room || room.phase !== 'PLAYING' || room.roundId !== boundRoundId || room.gameState === null) {
           return;
         }
         const next = (fn as (state: unknown) => unknown)(room.gameState);
@@ -1164,10 +1175,7 @@ export class RoomManager {
 
   private generateRoomCode(): string {
     for (let attempt = 0; attempt < 100; attempt++) {
-      let code = '';
-      for (let i = 0; i < 4; i++) {
-        code += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
-      }
+      const code = generateCode(CODE_ALPHABET, 4);
       if (!this.rooms.has(code)) {
         return code;
       }

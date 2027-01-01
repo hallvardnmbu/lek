@@ -1,4 +1,6 @@
-export function Home() {
+import { Show } from 'solid-js';
+
+export function Home(props: { privateMode: boolean }) {
   const navigate = (path: string) => {
     window.history.pushState({}, '', path);
     window.dispatchEvent(new PopStateEvent('popstate'));
@@ -18,9 +20,11 @@ export function Home() {
             Join on Phone
           </button>
 
-          <button class="btn" onClick={() => navigate('/debug')}>
-            Debug
-          </button>
+          <Show when={props.privateMode}>
+            <button class="btn" onClick={() => navigate('/debug')}>
+              Debug
+            </button>
+          </Show>
         </div>
       </div>
     </main>

@@ -7,13 +7,16 @@ const SESSION_KEY_HOST = 'party_host_token';
 export interface StoredPlayerSession {
   code: string;
   playerId: string;
+  playerToken: string;
   name: string;
 }
 
 export function loadPlayerSession(): StoredPlayerSession | null {
   try {
     const raw = sessionStorage.getItem(SESSION_KEY_PLAYER);
-    return raw ? (JSON.parse(raw) as StoredPlayerSession) : null;
+    const session = raw ? JSON.parse(raw) as StoredPlayerSession : null;
+    return session && typeof session.playerId === 'string' && typeof session.playerToken === 'string' &&
+      typeof session.code === 'string' && typeof session.name === 'string' ? session : null;
   } catch {
     return null;
   }
@@ -141,9 +144,13 @@ export function createGameSocket(options: {
       options.onMessage?.(msg);
     };
 
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       setConnected(false);
       clearInterval(pingTimer);
+      if (event.code === 4001) {
+        disposed = true;
+        setError('This session was opened on another device. Reload to reconnect.');
+      }
       if (!disposed) {
         clearTimeout(reconnectTimer);
         reconnectTimer = setTimeout(connect, 1500);

@@ -35,7 +35,12 @@ export function TvHost() {
 
   onSettled(() => {
     initTizenTv();
-    return initSpotifyPlayer();
+    let disposed = false;
+    let stop: (() => void) | undefined;
+    void fetch('/api/features').then(async (res) => res.ok ? res.json() : null).then((features) => {
+      if (!disposed && features?.privateMode === true) stop = initSpotifyPlayer();
+    }).catch(() => {});
+    return () => { disposed = true; stop?.(); };
   });
 
   createDpadNav(() => canvasRef, {
@@ -123,31 +128,33 @@ export function TvHost() {
           <Show when={state()}>
             {(s) => (
               <div class="tv-room-strip">
-                <button class="btn" onClick={() => controlSpotify('toggle')}>
-                  {s().spotifyPlaying === false ? 'Play' : 'Pause'}
-                </button>
-                <button class="btn" onClick={() => controlSpotify('skip')}>
-                  Skip
-                </button>
-                <div class="spotify-volume">
-                  <button
-                    class="btn"
-                    onClick={() => setSpotifyVolume((s().spotifyVolume ?? 100) - 10)}
-                    disabled={(s().spotifyVolume ?? 100) <= 0}
-                    aria-label="Decrease Spotify volume"
-                  >
-                    Vol -
+                <Show when={s().spotifyPlaying !== undefined}>
+                  <button class="btn" onClick={() => controlSpotify('toggle')}>
+                    {s().spotifyPlaying === false ? 'Play' : 'Pause'}
                   </button>
-                  <span class="spotify-volume-value">{s().spotifyVolume ?? 100}%</span>
-                  <button
-                    class="btn"
-                    onClick={() => setSpotifyVolume((s().spotifyVolume ?? 100) + 10)}
-                    disabled={(s().spotifyVolume ?? 100) >= 100}
-                    aria-label="Increase Spotify volume"
-                  >
-                    Vol +
+                  <button class="btn" onClick={() => controlSpotify('skip')}>
+                    Skip
                   </button>
-                </div>
+                  <div class="spotify-volume">
+                    <button
+                      class="btn"
+                      onClick={() => setSpotifyVolume((s().spotifyVolume ?? 100) - 10)}
+                      disabled={(s().spotifyVolume ?? 100) <= 0}
+                      aria-label="Decrease Spotify volume"
+                    >
+                      Vol -
+                    </button>
+                    <span class="spotify-volume-value">{s().spotifyVolume ?? 100}%</span>
+                    <button
+                      class="btn"
+                      onClick={() => setSpotifyVolume((s().spotifyVolume ?? 100) + 10)}
+                      disabled={(s().spotifyVolume ?? 100) >= 100}
+                      aria-label="Increase Spotify volume"
+                    >
+                      Vol +
+                    </button>
+                  </div>
+                </Show>
                 <Show when={s().phase === 'PLAYING'}>
                   <button class="btn" onClick={abortGame}>
                     Abort

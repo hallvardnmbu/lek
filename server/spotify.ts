@@ -1,4 +1,4 @@
-import { mkdir } from 'fs/promises';
+import { chmod, mkdir, writeFile } from 'fs/promises';
 import { dirname, resolve } from 'path';
 
 const AUTHORIZE_URL = 'https://accounts.spotify.com/authorize';
@@ -66,7 +66,7 @@ export function toSpotifyTrackUri(trackIdOrUri: string): string {
     : `spotify:track:${trackIdOrUri}`;
 }
 
-export function resolveSpotifyCallbackUri(req: Request, url: URL): string {
+export function resolveSpotifyCallbackUri(_req: Request, url: URL): string {
   if (url.hostname === 'party.apati.no') {
     return 'https://party.apati.no/callback';
   }
@@ -74,7 +74,7 @@ export function resolveSpotifyCallbackUri(req: Request, url: URL): string {
     const port = url.port || '3000';
     return `http://127.0.0.1:${port}/callback`;
   }
-  const proto = req.headers.get('x-forwarded-proto') ?? url.protocol.replace(':', '');
+  const proto = url.protocol.replace(':', '');
   return `${proto}://${url.host}/callback`;
 }
 
@@ -125,7 +125,7 @@ export class SpotifyClient implements SpotifyPlayerTransport {
     }
   }
 
-  getAuthorizeUrl(redirectUri: string): string {
+  getAuthorizeUrl(redirectUri: string, state?: string): string {
     if (!this.clientId) {
       throw new Error('SPOTIFY_CLIENT_ID is not configured');
     }
@@ -135,6 +135,7 @@ export class SpotifyClient implements SpotifyPlayerTransport {
       redirect_uri: redirectUri,
       scope: PLAYER_SCOPES,
     });
+    if (state) params.set('state', state);
     return `${AUTHORIZE_URL}?${params.toString()}`;
   }
 
@@ -343,7 +344,8 @@ export class SpotifyClient implements SpotifyPlayerTransport {
     if (!this.authCachePath) return;
     try {
       await mkdir(dirname(this.authCachePath), { recursive: true });
-      await Bun.write(this.authCachePath, `${JSON.stringify({ refreshToken }, undefined, 2)}\n`);
+      await writeFile(this.authCachePath, `${JSON.stringify({ refreshToken }, undefined, 2)}\n`, { mode: 0o600 });
+      await chmod(this.authCachePath, 0o600);
     } catch {
       return;
     }

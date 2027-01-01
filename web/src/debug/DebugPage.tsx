@@ -18,21 +18,21 @@ interface DebugPhoneProps {
 
 function DebugPhone(props: DebugPhoneProps) {
   const [playerId, setPlayerId] = createSignal<string | null>(null);
+  let playerToken: string | undefined;
 
   const socket = createGameSocket({
     onOpen(send) {
-      send({
-        type: 'join_room',
-        payload: {
-          code: props.roomCode,
-          name: props.name,
-          playerId: playerId() ?? undefined,
-        },
-      });
+      const id = playerId();
+      if (id && playerToken) {
+        send({ type: 'reconnect', payload: { code: props.roomCode, playerId: id, playerToken } });
+      } else {
+        send({ type: 'join_room', payload: { code: props.roomCode, name: props.name } });
+      }
     },
     onMessage(msg) {
       if (msg.type === 'joined') {
         setPlayerId(msg.payload.playerId);
+        playerToken = msg.payload.playerToken;
       }
     },
   });
