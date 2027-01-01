@@ -38,7 +38,17 @@ export function SoundCloudMusic() {
   createDpadNav(() => container, { onReturn: back });
   onSettled(() => {
     initTizenTv();
-    return stop;
+    const stopHiddenPlayer = () => {
+      if ((player || loading()) && document.hidden) {
+        stop();
+        setStatus('Player stopped while hidden. Load the link again to listen.');
+      }
+    };
+    document.addEventListener('visibilitychange', stopHiddenPlayer);
+    return () => {
+      document.removeEventListener('visibilitychange', stopHiddenPlayer);
+      stop();
+    };
   });
 
   const load = async () => {
