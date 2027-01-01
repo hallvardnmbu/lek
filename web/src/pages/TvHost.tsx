@@ -115,6 +115,11 @@ export function TvHost() {
         <header class="tv-header">
           <div class="tv-brand">
             <span class="brand">Party</span>
+            <Show when={state()?.phase === 'LOBBY'}>
+              <button class="btn" onClick={() => window.location.assign('/tv/music/spotify')}>
+                Spotify demo
+              </button>
+            </Show>
             <Show when={!socket.connected()}>
               <span class="conn-pill">Reconnecting</span>
             </Show>
