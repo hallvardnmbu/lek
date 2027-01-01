@@ -16,6 +16,7 @@ export type WebhookFetcher = (
 
 export interface WebhookManagerOptions {
   targets?: WebhookTarget[];
+  useEnvironment?: boolean;
   defaultSecret?: string;
   defaultTimeoutMs?: number;
   fetcher?: WebhookFetcher;
@@ -64,7 +65,7 @@ export class WebhookManager {
     this.fetcher = options.fetcher ?? ((input, init) => fetch(input, init));
     this.onError = options.onError;
 
-    const envUrls = (process.env.WEBHOOK_URLS ?? '')
+    const envUrls = (options.useEnvironment === false ? '' : process.env.WEBHOOK_URLS ?? '')
       .split(',')
       .map((u) => u.trim())
       .filter(Boolean);

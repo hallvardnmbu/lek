@@ -391,7 +391,7 @@ describe('tank battle', () => {
       expect(room.phase).toBe('ENDED');
       expect(manager.openGameSelector(room.code, { hostToken }).ok).toBe(true);
       expect(room.phase).toBe('GAME_SELECT');
-      expect(manager.reconnectPlayer(room.code, p2.player.id).ok).toBe(true);
+      expect(manager.reconnectPlayer(room.code, p2.player.id, p2.playerToken).ok).toBe(true);
       expect(manager.startGame(room.code, { hostToken }, { gameId: tankGame.id }).ok).toBe(true);
       expect((room.gameState as TankGameState).phase).toBe('COUNTDOWN');
     } finally {

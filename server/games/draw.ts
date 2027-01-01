@@ -51,8 +51,8 @@ function pickRandomPrompter(ctx: GameContext): string {
 
 function sanitizeImageData(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
-  if (!raw.startsWith('data:image/')) return null;
   if (raw.length > MAX_IMAGE_DATA_LENGTH) return null;
+  if (!/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(raw)) return null;
   return raw;
 }
 

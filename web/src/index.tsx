@@ -8,8 +8,10 @@ import './styles.css';
 
 function App() {
   const [pathname, setPathname] = createSignal(window.location.pathname);
+  const [privateMode, setPrivateMode] = createSignal(false);
 
   onSettled(() => {
+    void fetch('/api/features').then(async (res) => res.ok ? res.json() : null).then((data) => setPrivateMode(data?.privateMode === true)).catch(() => {});
     const onPopState = () => setPathname(window.location.pathname);
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -21,14 +23,14 @@ function App() {
   };
 
   return (
-    <Switch fallback={<Home />}>
+    <Switch fallback={<Home privateMode={privateMode()} />}>
       <Match when={pathname().startsWith('/tv')}>
         <TvHost />
       </Match>
       <Match when={pathname() === '/play' || pathname().startsWith('/play/')}>
         <MobilePlay initialCode={playCodeMatch()} />
       </Match>
-      <Match when={pathname().startsWith('/debug')}>
+      <Match when={privateMode() && pathname().startsWith('/debug')}>
         <DebugPage />
       </Match>
     </Switch>

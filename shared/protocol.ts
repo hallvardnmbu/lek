@@ -85,11 +85,11 @@ export type ClientMessage =
     }
   | {
       type: 'join_room';
-      payload: { code: string; name: string; playerId?: string };
+      payload: { code: string; name: string };
     }
   | {
       type: 'reconnect';
-      payload: { code: string; playerId: string };
+      payload: { code: string; playerId: string; playerToken: string };
     }
   | {
       type: 'leave_room';
@@ -170,7 +170,7 @@ export type ServerMessage =
     }
   | {
       type: 'joined';
-      payload: { code: string; playerId: string; name: string };
+      payload: { code: string; playerId: string; playerToken: string; name: string };
     }
   | {
       type: 'left';

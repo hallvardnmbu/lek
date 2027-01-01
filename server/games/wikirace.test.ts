@@ -95,6 +95,19 @@ describe('Wikipedia Race sanitization', () => {
     expect(links).toEqual(['2001: A Space Odyssey', 'Moon']);
   });
 
+  it('strips interactive elements and all untrusted link attributes', () => {
+    const { html, links } = sanitizeWikiHtml(
+      '<p style="display:none" id="spoof"><a href=/wiki/Earth onclick="evil()" target="_blank">Earth</a>' +
+      '<a href="javascript:evil()">Bad</a><form action="/api/spotify/device"><button>Submit</button></form>' +
+      '<svg><script>evil()</script></svg><iframe src="https://evil.example"></iframe></p>'
+    );
+    expect(links).toEqual(['Earth']);
+    expect(html).toContain('data-wiki-title="Earth"');
+    for (const term of ['onclick', 'style=', 'id="spoof"', 'javascript:', '<form', '<svg', '<iframe', 'evil.example']) {
+      expect(html).not.toContain(term);
+    }
+  });
+
   it('drops images, tables, and captions along with links inside them', () => {
     const raw = [
       '<p>Lead <a href="/wiki/Earth">Earth</a> text.</p>',

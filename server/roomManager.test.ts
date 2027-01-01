@@ -189,7 +189,7 @@ describe('RoomManager & GameDefinition foundation', () => {
     manager.markPlayerDisconnected(room.code, p1.player.id);
     expect(room.players.get(p1.player.id)?.connected).toBe(false);
 
-    const reconnected = manager.reconnectPlayer(room.code, p1.player.id);
+    const reconnected = manager.reconnectPlayer(room.code, p1.player.id, p1.playerToken);
     expect(reconnected.ok).toBe(true);
     expect(room.players.get(p1.player.id)?.connected).toBe(true);
 
