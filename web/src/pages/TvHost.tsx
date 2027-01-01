@@ -123,6 +123,14 @@ export function TvHost() {
           <Show when={state()}>
             {(s) => (
               <div class="tv-room-strip">
+                <Show when={s().phase === 'LOBBY'}>
+                  <button class="btn" onClick={() => {
+                    window.history.pushState({}, '', '/tv/music/youtube');
+                    window.dispatchEvent(new PopStateEvent('popstate'));
+                  }}>
+                    YouTube player
+                  </button>
+                </Show>
                 <button class="btn" onClick={() => controlSpotify('toggle')}>
                   {s().spotifyPlaying === false ? 'Play' : 'Pause'}
                 </button>
