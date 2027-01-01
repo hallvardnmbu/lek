@@ -1,0 +1,43 @@
+.music-demo {
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+  max-width: 48rem;
+  margin: auto;
+  padding: clamp(1rem, 3vw, 2rem);
+}
+
+.music-demo form,
+.music-demo-player {
+  width: 100%;
+}
+
+.music-demo-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.music-demo-controls input {
+  flex: 1;
+  min-width: 12rem;
+  padding: 0.8rem;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 2px solid var(--border-strong);
+  border-radius: 6px;
+}
+
+.music-demo-controls input:focus,
+.music-demo-controls input.dpad-focused {
+  outline: 2px solid var(--accent);
+}
+
+.music-demo-player iframe {
+  width: 100%;
+  min-width: 280px;
+  border: 0;
+}
